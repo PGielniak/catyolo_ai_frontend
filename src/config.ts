@@ -1,6 +1,7 @@
 export interface RuntimeConfig {
   skipAuth: boolean
   backendHost: string
+  backendPort?: string
 }
 
 let _config: RuntimeConfig | null = null
@@ -15,6 +16,7 @@ export async function loadConfig(): Promise<RuntimeConfig> {
       _config = {
         skipAuth: json.skipAuth ?? (import.meta.env.VITE_SKIP_AUTH === 'true'),
         backendHost: json.backendHost ?? window.location.hostname,
+        backendPort: json.backendPort,
       }
       return _config
     }

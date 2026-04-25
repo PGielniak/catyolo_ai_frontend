@@ -10,6 +10,7 @@ export const storage = {
   getApiKey: () => localStorage.getItem(KEYS.apiKey) ?? '',
   getHost: () => localStorage.getItem(KEYS.backendHost) ?? '',
   getPort: () => localStorage.getItem(KEYS.backendPort) ?? '8000',
+  getRawPort: () => localStorage.getItem(KEYS.backendPort),
 
   save(host: string, port: string, apiKey: string) {
     localStorage.setItem(KEYS.backendHost, host)

@@ -8,9 +8,9 @@ interface Props {
 }
 
 export default function SetupPage({ onDone }: Props) {
-  const { skipAuth, backendHost: suggestedHost } = getConfig()
+  const { skipAuth, backendHost: suggestedHost, backendPort: suggestedPort } = getConfig()
   const [host, setHost] = useState(storage.getHost() || suggestedHost)
-  const [port, setPort] = useState(storage.getPort())
+  const [port, setPort] = useState(storage.getRawPort() ?? suggestedPort ?? '8000')
   const [apiKey, setApiKey] = useState(storage.getApiKey())
   const [showKey, setShowKey] = useState(false)
   const [saving, setSaving] = useState(false)
