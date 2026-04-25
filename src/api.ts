@@ -1,14 +1,16 @@
 import { storage } from './storage'
+import { getConfig } from './config'
 
 export class ApiKeyAuthError extends Error {}
 export class BackendError extends Error {}
 
 function makeHeaders(): HeadersInit {
-  return {
+  const headers: Record<string, string> = {
     accept: 'application/json',
     'content-type': 'application/json',
-    'X-API-Key': storage.getApiKey(),
   }
+  if (!getConfig().skipAuth) headers['X-API-Key'] = storage.getApiKey()
+  return headers
 }
 
 function baseUrl() {

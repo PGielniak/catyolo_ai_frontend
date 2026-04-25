@@ -1,3 +1,5 @@
+import { getConfig } from './config'
+
 const KEYS = {
   apiKey: 'catyolo_api_key',
   backendHost: 'catyolo_backend_host',
@@ -20,6 +22,9 @@ export const storage = {
   },
 
   hasCredentials() {
+    const host = localStorage.getItem(KEYS.backendHost)
+    if (!host?.trim()) return false
+    if (getConfig().skipAuth) return true
     const key = localStorage.getItem(KEYS.apiKey)
     return key != null && key.trim().length > 0
   },

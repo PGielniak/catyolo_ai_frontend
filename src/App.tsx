@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Page } from './types'
 import { storage } from './storage'
+import { loadConfig } from './config'
 import SetupPage from './pages/SetupPage'
 import HomePage from './pages/HomePage'
 import SceneConfigPage from './pages/SceneConfigPage'
@@ -8,9 +9,23 @@ import ActionsPage from './pages/ActionsPage'
 import SettingsPage from './pages/SettingsPage'
 
 export default function App() {
-  const [page, setPage] = useState<Page>(
-    storage.hasCredentials() ? { name: 'home' } : { name: 'setup' }
-  )
+  const [ready, setReady] = useState(false)
+  const [page, setPage] = useState<Page>({ name: 'home' })
+
+  useEffect(() => {
+    loadConfig().then(() => {
+      setPage(storage.hasCredentials() ? { name: 'home' } : { name: 'setup' })
+      setReady(true)
+    })
+  }, [])
+
+  if (!ready) {
+    return (
+      <div className="min-h-screen flex items-center justify-center text-gray-400">
+        Loading…
+      </div>
+    )
+  }
 
   function navigate(p: Page) {
     setPage(p)

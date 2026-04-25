@@ -1,13 +1,15 @@
 import { useState } from 'react'
 import { api, ApiKeyAuthError, BackendError } from '../api'
 import { storage } from '../storage'
+import { getConfig } from '../config'
 
 interface Props {
   onDone: () => void
 }
 
 export default function SetupPage({ onDone }: Props) {
-  const [host, setHost] = useState(storage.getHost())
+  const { skipAuth, backendHost: suggestedHost } = getConfig()
+  const [host, setHost] = useState(storage.getHost() || suggestedHost)
   const [port, setPort] = useState(storage.getPort())
   const [apiKey, setApiKey] = useState(storage.getApiKey())
   const [showKey, setShowKey] = useState(false)
@@ -19,8 +21,10 @@ export default function SetupPage({ onDone }: Props) {
     setError(null)
     setSaving(true)
     try {
-      await api.validateApiKey(host.trim(), port.trim(), apiKey.trim())
-      storage.save(host.trim(), port.trim(), apiKey.trim())
+      if (!skipAuth) {
+        await api.validateApiKey(host.trim(), port.trim(), apiKey.trim())
+      }
+      storage.save(host.trim(), port.trim(), skipAuth ? '' : apiKey.trim())
       onDone()
     } catch (err) {
       if (err instanceof ApiKeyAuthError) {
@@ -42,6 +46,12 @@ export default function SetupPage({ onDone }: Props) {
         <p className="text-center text-gray-500 mb-8">
           Welcome! Fill in your credentials to get started.
         </p>
+
+        {skipAuth && (
+          <div className="mb-6 px-3 py-2 bg-yellow-50 border border-yellow-200 rounded-lg text-xs text-yellow-700">
+            Dev mode — API key validation disabled
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-6">
           <section>
@@ -73,26 +83,28 @@ export default function SetupPage({ onDone }: Props) {
             </div>
           </section>
 
-          <section>
-            <h2 className="font-semibold mb-3">API Key</h2>
-            <div className="relative">
-              <input
-                className="w-full border rounded-lg px-3 py-2 pr-10 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                type={showKey ? 'text' : 'password'}
-                placeholder="Enter API key"
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-                required
-              />
-              <button
-                type="button"
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                onClick={() => setShowKey((v) => !v)}
-              >
-                {showKey ? '🙈' : '👁️'}
-              </button>
-            </div>
-          </section>
+          {!skipAuth && (
+            <section>
+              <h2 className="font-semibold mb-3">API Key</h2>
+              <div className="relative">
+                <input
+                  className="w-full border rounded-lg px-3 py-2 pr-10 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  type={showKey ? 'text' : 'password'}
+                  placeholder="Enter API key"
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                  required
+                />
+                <button
+                  type="button"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                  onClick={() => setShowKey((v) => !v)}
+                >
+                  {showKey ? '🙈' : '👁️'}
+                </button>
+              </div>
+            </section>
+          )}
 
           {error && (
             <p className="text-red-600 text-sm bg-red-50 rounded-lg px-3 py-2">{error}</p>
