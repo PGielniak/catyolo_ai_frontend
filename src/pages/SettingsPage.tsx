@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Page } from '../types'
 import { api, ApiKeyAuthError, BackendError } from '../api'
 import { storage } from '../storage'
+import { getConfig } from '../config'
 import { logService, type LogLevel } from '../services/logService'
 
 interface Props {
@@ -45,7 +46,12 @@ export default function SettingsPage({ navigate, onLogout }: Props) {
     setTesting(true)
     setTestMsg(null)
     try {
-      await api.validateApiKey(host.trim(), port.trim(), storage.getApiKey())
+      if (getConfig().skipAuth) {
+        // In skip-auth mode just verify the backend is reachable via the proxy
+        await api.get('/scene/')
+      } else {
+        await api.validateApiKey(host.trim(), port.trim(), storage.getApiKey())
+      }
       setTestMsg({ ok: true, text: 'Connection successful!' })
     } catch (err) {
       if (err instanceof ApiKeyAuthError) {
