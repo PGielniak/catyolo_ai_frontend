@@ -1,0 +1,26 @@
+const KEYS = {
+  apiKey: 'catyolo_api_key',
+  backendHost: 'catyolo_backend_host',
+  backendPort: 'catyolo_backend_port',
+} as const
+
+export const storage = {
+  getApiKey: () => localStorage.getItem(KEYS.apiKey) ?? '',
+  getHost: () => localStorage.getItem(KEYS.backendHost) ?? '',
+  getPort: () => localStorage.getItem(KEYS.backendPort) ?? '8000',
+
+  save(host: string, port: string, apiKey: string) {
+    localStorage.setItem(KEYS.backendHost, host)
+    localStorage.setItem(KEYS.backendPort, port)
+    localStorage.setItem(KEYS.apiKey, apiKey)
+  },
+
+  clearApiKey() {
+    localStorage.removeItem(KEYS.apiKey)
+  },
+
+  hasCredentials() {
+    const key = localStorage.getItem(KEYS.apiKey)
+    return key != null && key.trim().length > 0
+  },
+}

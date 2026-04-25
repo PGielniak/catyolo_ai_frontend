@@ -1,0 +1,40 @@
+import { useState } from 'react'
+import type { Page } from './types'
+import { storage } from './storage'
+import SetupPage from './pages/SetupPage'
+import HomePage from './pages/HomePage'
+import SceneConfigPage from './pages/SceneConfigPage'
+import ActionsPage from './pages/ActionsPage'
+import SettingsPage from './pages/SettingsPage'
+
+export default function App() {
+  const [page, setPage] = useState<Page>(
+    storage.hasCredentials() ? { name: 'home' } : { name: 'setup' }
+  )
+
+  function navigate(p: Page) {
+    setPage(p)
+  }
+
+  switch (page.name) {
+    case 'setup':
+      return <SetupPage onDone={() => navigate({ name: 'home' })} />
+
+    case 'home':
+      return <HomePage navigate={navigate} />
+
+    case 'sceneConfig':
+      return <SceneConfigPage scene={page.scene} navigate={navigate} />
+
+    case 'actions':
+      return <ActionsPage navigate={navigate} />
+
+    case 'settings':
+      return (
+        <SettingsPage
+          navigate={navigate}
+          onLogout={() => navigate({ name: 'setup' })}
+        />
+      )
+  }
+}
