@@ -11,7 +11,7 @@ BACKEND_PORT = int(os.environ.get('BACKEND_PORT', '8000'))
 DIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'dist')
 
 # Paths that are proxied to the backend instead of served as static files
-API_PREFIXES = ('/scene/', '/action/', '/log/', '/api_key/')
+API_PREFIXES = ('/scene/', '/action/', '/log/', '/api_key/', '/frame')
 
 # Headers we strip when forwarding the backend response (browser handles these itself)
 _DROP_RESPONSE_HEADERS = frozenset({

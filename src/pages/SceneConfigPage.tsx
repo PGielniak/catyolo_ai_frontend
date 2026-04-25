@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Scene, NormRect, CatyoloAction, Page } from '../types'
+import { api } from '../api'
 import { sceneService } from '../services/sceneService'
 import { actionService } from '../services/actionService'
 import ZoneCanvas from '../components/ZoneCanvas'
@@ -36,18 +37,17 @@ export default function SceneConfigPage({ scene: initialScene, navigate }: Props
     setLoadingImage(true)
     setImageError(null)
     try {
-      const res = await fetch(`http://${cameraHost.trim()}:${cameraPort.trim()}/snapshot`, {
-        signal: AbortSignal.timeout(15000),
+      const result = await api.get<{ image: string }>('/frame', {
+        camera_ip: cameraHost.trim(),
+        camera_port: cameraPort.trim(),
       })
-      if (!res.ok) throw new Error(`Camera returned ${res.status}`)
-      const blob = await res.blob()
-      const b64 = await blobToBase64(blob)
+      const b64 = result.image
       const dims = await getImageDimensions(b64)
       setImageBase64(b64)
       setImageWidth(dims.w)
       setImageHeight(dims.h)
     } catch (err) {
-      setImageError('Could not connect to camera. Check the IP and port.')
+      setImageError('Could not get frame from backend. Check camera IP and port.')
       console.error(err)
     } finally {
       setLoadingImage(false)
@@ -283,19 +283,6 @@ function ActionPickerModal({ available, selected: initial, onConfirm, onCancel }
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function blobToBase64(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => {
-      const result = reader.result as string
-      // strip data URL prefix
-      resolve(result.split(',')[1])
-    }
-    reader.onerror = reject
-    reader.readAsDataURL(blob)
-  })
-}
 
 function getImageDimensions(base64: string): Promise<{ w: number; h: number }> {
   return new Promise((resolve, reject) => {
