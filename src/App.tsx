@@ -13,7 +13,14 @@ export default function App() {
   const [page, setPage] = useState<Page>({ name: 'home' })
 
   useEffect(() => {
-    loadConfig().then(() => {
+    loadConfig().then((cfg) => {
+      // config.json (written by serve.py) is authoritative for host/port.
+      // Always sync it into storage so stale localStorage values don't send
+      // requests to the wrong host or bypass the proxy.
+      const host = cfg.backendHost || storage.getHost()
+      const port = cfg.backendPort || storage.getPort()
+      storage.save(host, port, storage.getApiKey())
+
       setPage(storage.hasCredentials() ? { name: 'home' } : { name: 'setup' })
       setReady(true)
     })
