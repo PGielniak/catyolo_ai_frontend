@@ -1,6 +1,6 @@
 // ── Scene ─────────────────────────────────────────────────────────────────────
 
-export type EntityClass = 'human' | 'child' | 'cat'
+export type EntityClass = 'person' | 'cat'
 
 export interface NormRect {
   x1: number
@@ -15,8 +15,11 @@ export interface Scene {
   name: string
   cameraHost: string
   cameraPort: string
+  cameraUsername?: string
+  cameraPassword?: string
   rects: NormRect[]
   actionIds: string[]
+  vlmPrompt?: string
   imageBase64?: string
   imageWidth?: number
   imageHeight?: number

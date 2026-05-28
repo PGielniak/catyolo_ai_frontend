@@ -14,8 +14,12 @@ export default function SceneConfigPage({ scene: initialScene, navigate }: Props
   const [name, setName] = useState(initialScene?.name ?? '')
   const [cameraHost, setCameraHost] = useState(initialScene?.cameraHost ?? '')
   const [cameraPort, setCameraPort] = useState(initialScene?.cameraPort ?? '')
+  const [cameraUsername, setCameraUsername] = useState(initialScene?.cameraUsername ?? '')
+  const [cameraPassword, setCameraPassword] = useState(initialScene?.cameraPassword ?? '')
+  const [showPassword, setShowPassword] = useState(false)
   const [rects, setRects] = useState<NormRect[]>(initialScene?.rects ?? [])
   const [actionIds, setActionIds] = useState<string[]>(initialScene?.actionIds ?? [])
+  const [vlmPrompt, setVlmPrompt] = useState(initialScene?.vlmPrompt ?? '')
   const [imageBase64, setImageBase64] = useState<string | undefined>(initialScene?.imageBase64)
   const [imageWidth, setImageWidth] = useState<number>(initialScene?.imageWidth ?? 0)
   const [imageHeight, setImageHeight] = useState<number>(initialScene?.imageHeight ?? 0)
@@ -37,17 +41,26 @@ export default function SceneConfigPage({ scene: initialScene, navigate }: Props
     setLoadingImage(true)
     setImageError(null)
     try {
-      const result = await api.get<{ image: string }>('/frame', {
+      const result = await api.get<{ image: string }>('/frame/', {
         camera_ip: cameraHost.trim(),
         camera_port: cameraPort.trim(),
+        ...(cameraUsername.trim() && { camera_username: cameraUsername.trim() }),
+        ...(cameraPassword.trim() && { camera_password: cameraPassword.trim() }),
       })
       const b64 = result.image
-      const dims = await getImageDimensions(b64)
+      // Show the image immediately; resolve dimensions in parallel
       setImageBase64(b64)
-      setImageWidth(dims.w)
-      setImageHeight(dims.h)
+      try {
+        const dims = await getImageDimensions(b64)
+        setImageWidth(dims.w)
+        setImageHeight(dims.h)
+      } catch {
+        // Fall back to defaults so zone drawing still works
+        setImageWidth(1920)
+        setImageHeight(1080)
+      }
     } catch (err) {
-      setImageError('Could not get frame from backend. Check camera IP and port.')
+      setImageError(`Could not get frame: ${err instanceof Error ? err.message : String(err)}`)
       console.error(err)
     } finally {
       setLoadingImage(false)
@@ -64,8 +77,11 @@ export default function SceneConfigPage({ scene: initialScene, navigate }: Props
         name: name.trim(),
         cameraHost: cameraHost.trim(),
         cameraPort: cameraPort.trim(),
+        cameraUsername: cameraUsername.trim() || undefined,
+        cameraPassword: cameraPassword.trim() || undefined,
         rects,
         actionIds,
+        vlmPrompt: vlmPrompt.trim() || undefined,
         imageBase64,
         imageWidth: imageWidth || undefined,
         imageHeight: imageHeight || undefined,
@@ -130,6 +146,32 @@ export default function SceneConfigPage({ scene: initialScene, navigate }: Props
               required
             />
           </div>
+          <div className="flex gap-2">
+            <input
+              className="flex-1 border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              placeholder="Username (optional)"
+              value={cameraUsername}
+              onChange={(e) => setCameraUsername(e.target.value)}
+              autoComplete="username"
+            />
+            <div className="flex-1 relative">
+              <input
+                className="w-full border rounded-lg px-3 py-2 pr-9 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                placeholder="Password (optional)"
+                type={showPassword ? 'text' : 'password'}
+                value={cameraPassword}
+                onChange={(e) => setCameraPassword(e.target.value)}
+                autoComplete="current-password"
+              />
+              <button
+                type="button"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm"
+                onClick={() => setShowPassword((v) => !v)}
+              >
+                {showPassword ? '🙈' : '👁️'}
+              </button>
+            </div>
+          </div>
 
           <button
             type="button"
@@ -141,8 +183,24 @@ export default function SceneConfigPage({ scene: initialScene, navigate }: Props
           </button>
 
           {imageError && (
-            <p className="text-red-600 text-xs">{imageError}</p>
+            <p className="text-red-600 text-sm font-medium bg-red-50 border border-red-200 rounded p-2">{imageError}</p>
           )}
+          {imageBase64 && (
+            <p className="text-green-600 text-xs">Image data received ({Math.round(imageBase64.length / 1024)} KB)</p>
+          )}
+
+          {/* VLM Prompt */}
+          <div>
+            <label className="text-sm font-medium block mb-1">VLM Prompt</label>
+            <textarea
+              className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
+              placeholder="Is the {class} attacking a plant? Answer with Yes or No only"
+              value={vlmPrompt}
+              onChange={(e) => setVlmPrompt(e.target.value)}
+              rows={2}
+            />
+            <p className="text-xs text-gray-500 mt-1">Use {`{class}`} as placeholder for detected entity</p>
+          </div>
 
           {/* Attached actions */}
           <div>
@@ -187,8 +245,8 @@ export default function SceneConfigPage({ scene: initialScene, navigate }: Props
         </div>
 
         {/* Canvas area */}
-        <div className="flex-1 overflow-hidden p-2">
-          {imageBase64 && imageWidth > 0 ? (
+        <div className="flex-1 overflow-hidden p-2 flex flex-col">
+          {imageBase64 ? (
             <ZoneCanvas
               imageBase64={imageBase64}
               imageWidth={imageWidth}

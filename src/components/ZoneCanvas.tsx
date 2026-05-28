@@ -2,11 +2,10 @@ import { useRef, useEffect, useState, useCallback } from 'react'
 import type { NormRect, EntityClass } from '../types'
 
 const ENTITY_LABELS: Record<EntityClass, string> = {
-  human: 'Human',
-  child: 'Child',
+  person: 'Person',
   cat: 'Cat',
 }
-const ALL_CLASSES: EntityClass[] = ['human', 'child', 'cat']
+const ALL_CLASSES: EntityClass[] = ['person', 'cat']
 
 interface ClassPickerProps {
   initial: EntityClass[]
@@ -297,7 +296,7 @@ export default function ZoneCanvas({ imageBase64, imageWidth, imageHeight, rects
   }
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col flex-1 min-h-0">
       <div className="flex gap-2 px-2 pb-1">
         <button onClick={undo} disabled={rects.length === 0} className="text-sm px-2 py-1 border rounded disabled:opacity-40 hover:bg-gray-50">
           ↩ Undo

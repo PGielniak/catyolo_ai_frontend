@@ -117,8 +117,8 @@ interface DialogProps {
   onCancel: () => void
 }
 
-const ENTITY_CLASSES: EntityClass[] = ['human', 'child', 'cat']
-const ENTITY_LABELS: Record<EntityClass, string> = { human: 'Human', child: 'Child', cat: 'Cat' }
+const ENTITY_CLASSES: EntityClass[] = ['person', 'cat']
+const ENTITY_LABELS: Record<EntityClass, string> = { person: 'Person', cat: 'Cat' }
 
 function ActionDialog({ existing, availableActions, onSave, onCancel }: DialogProps) {
   const [name, setName] = useState(existing?.name ?? '')
@@ -180,7 +180,7 @@ function ActionDialog({ existing, availableActions, onSave, onCancel }: DialogPr
   }
 
   function addRule() {
-    setRules((r) => [...r, { entityClass: 'human', count: 1 }])
+    setRules((r) => [...r, { entityClass: 'person', count: 1 }])
   }
 
   function removeRule(i: number) {

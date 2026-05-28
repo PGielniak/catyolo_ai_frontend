@@ -43,8 +43,11 @@ async function fromApiResponse(json: any): Promise<Scene> {
     name: json['scene_name'] ?? '',
     cameraHost: json['camera_ip_address'] ?? '',
     cameraPort: json['camera_port']?.toString() ?? '',
+    cameraUsername: json['camera_username'] ?? undefined,
+    cameraPassword: json['camera_password'] ?? undefined,
     rects,
     actionIds: json['action_ids'] ?? [],
+    vlmPrompt: json['vlm_prompt'] ?? undefined,
     imageBase64,
     imageWidth: imgW > 0 ? imgW : undefined,
     imageHeight: imgH > 0 ? imgH : undefined,
@@ -86,9 +89,12 @@ async function toApiRequest(scene: Scene): Promise<Record<string, unknown>> {
     scene_name: scene.name,
     camera_ip_address: scene.cameraHost,
     camera_port: parseInt(scene.cameraPort, 10),
+    camera_username: scene.cameraUsername || null,
+    camera_password: scene.cameraPassword || null,
     image: { image: b64 },
     red_zones: redZones,
     action_ids: scene.actionIds.length ? scene.actionIds : null,
+    vlm_prompt: scene.vlmPrompt || null,
   }
 }
 
