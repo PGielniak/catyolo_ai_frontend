@@ -18,9 +18,9 @@ export default function SceneConfigPage({ scene: initialScene, navigate }: Props
   const [cameraPassword, setCameraPassword] = useState(initialScene?.cameraPassword ?? '')
   const [showPassword, setShowPassword] = useState(false)
   const [rects, setRects] = useState<NormRect[]>(initialScene?.rects ?? [])
-  const [scenePrompt, setScenePrompt] = useState(initialScene?.scenePrompt ?? '')
+  // scenePrompt is fixed — not user-editable; always sent as the global description prompt
   const [scenePromptInterval, setScenePromptInterval] = useState<string>(
-    initialScene?.scenePromptInterval?.toString() ?? ''
+    initialScene?.scenePromptInterval ? Math.round(initialScene.scenePromptInterval / 60).toString() : ''
   )
   const [scenePromptActionIds, setScenePromptActionIds] = useState<string[]>(
     initialScene?.scenePromptActionIds ?? []
@@ -85,8 +85,8 @@ export default function SceneConfigPage({ scene: initialScene, navigate }: Props
         cameraUsername: cameraUsername.trim() || undefined,
         cameraPassword: cameraPassword.trim() || undefined,
         rects,
-        scenePrompt: scenePrompt.trim() || undefined,
-        scenePromptInterval: scenePromptInterval ? parseInt(scenePromptInterval, 10) : undefined,
+        scenePrompt: 'Describe what you see in this image in one sentence.',
+        scenePromptInterval: scenePromptInterval ? parseInt(scenePromptInterval, 10) * 60 : undefined,
         scenePromptActionIds,
         imageBase64,
         imageWidth: imageWidth || undefined,
@@ -201,15 +201,14 @@ export default function SceneConfigPage({ scene: initialScene, navigate }: Props
             <p className="text-xs text-gray-400 mb-2">
               Runs on a timer against the full camera frame. Triggers assigned actions when the answer is "Yes".
             </p>
-            <textarea
-              className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 mb-2"
-              rows={2}
-              placeholder="Is there a cat visible in the room? Answer with Yes or No only"
-              value={scenePrompt}
-              onChange={(e) => setScenePrompt(e.target.value)}
-            />
+            <div className="w-full border rounded-lg px-3 py-2 text-sm bg-gray-50 text-gray-400 mb-2 cursor-not-allowed">
+              Describe what you see in this image in one sentence.
+            </div>
+            <p className="text-xs text-gray-400 mb-2">
+              The prompt is fixed — the VLM describes the scene and the description is emitted as an event for attached actions.
+            </p>
             <div className="flex items-center gap-2 mb-2">
-              <label className="text-xs text-gray-500 whitespace-nowrap">Interval (seconds)</label>
+              <label className="text-xs text-gray-500 whitespace-nowrap">Interval (minutes)</label>
               <input
                 className="w-20 border rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 type="number"
