@@ -18,8 +18,14 @@ export default function SceneConfigPage({ scene: initialScene, navigate }: Props
   const [cameraPassword, setCameraPassword] = useState(initialScene?.cameraPassword ?? '')
   const [showPassword, setShowPassword] = useState(false)
   const [rects, setRects] = useState<NormRect[]>(initialScene?.rects ?? [])
-  const [actionIds, setActionIds] = useState<string[]>(initialScene?.actionIds ?? [])
-  const [vlmPrompt, setVlmPrompt] = useState(initialScene?.vlmPrompt ?? '')
+  const [scenePrompt, setScenePrompt] = useState(initialScene?.scenePrompt ?? '')
+  const [scenePromptInterval, setScenePromptInterval] = useState<string>(
+    initialScene?.scenePromptInterval?.toString() ?? ''
+  )
+  const [scenePromptActionIds, setScenePromptActionIds] = useState<string[]>(
+    initialScene?.scenePromptActionIds ?? []
+  )
+  const [showPromptActionPicker, setShowPromptActionPicker] = useState(false)
   const [imageBase64, setImageBase64] = useState<string | undefined>(initialScene?.imageBase64)
   const [imageWidth, setImageWidth] = useState<number>(initialScene?.imageWidth ?? 0)
   const [imageHeight, setImageHeight] = useState<number>(initialScene?.imageHeight ?? 0)
@@ -28,12 +34,11 @@ export default function SceneConfigPage({ scene: initialScene, navigate }: Props
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [availableActions, setAvailableActions] = useState<CatyoloAction[]>([])
-  const [showActionPicker, setShowActionPicker] = useState(false)
 
   useEffect(() => {
     actionService.loadAll().then((actions) => {
       setAvailableActions(actions)
-      setActionIds((ids) => ids.filter((id) => actions.some((a) => a.id === id)))
+      setScenePromptActionIds((ids) => ids.filter((id) => actions.some((a) => a.id === id)))
     })
   }, [])
 
@@ -80,8 +85,9 @@ export default function SceneConfigPage({ scene: initialScene, navigate }: Props
         cameraUsername: cameraUsername.trim() || undefined,
         cameraPassword: cameraPassword.trim() || undefined,
         rects,
-        actionIds,
-        vlmPrompt: vlmPrompt.trim() || undefined,
+        scenePrompt: scenePrompt.trim() || undefined,
+        scenePromptInterval: scenePromptInterval ? parseInt(scenePromptInterval, 10) : undefined,
+        scenePromptActionIds,
         imageBase64,
         imageWidth: imageWidth || undefined,
         imageHeight: imageHeight || undefined,
@@ -189,56 +195,67 @@ export default function SceneConfigPage({ scene: initialScene, navigate }: Props
             <p className="text-green-600 text-xs">Image data received ({Math.round(imageBase64.length / 1024)} KB)</p>
           )}
 
-          {/* VLM Prompt */}
-          <div>
-            <label className="text-sm font-medium block mb-1">VLM Prompt</label>
+          {/* Global Prompt */}
+          <div className="border-t pt-3">
+            <span className="text-sm font-medium">Global Prompt</span>
+            <p className="text-xs text-gray-400 mb-2">
+              Runs on a timer against the full camera frame. Triggers assigned actions when the answer is "Yes".
+            </p>
             <textarea
-              className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
-              placeholder="Is the {class} attacking a plant? Answer with Yes or No only"
-              value={vlmPrompt}
-              onChange={(e) => setVlmPrompt(e.target.value)}
+              className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 mb-2"
               rows={2}
+              placeholder="Is there a cat visible in the room? Answer with Yes or No only"
+              value={scenePrompt}
+              onChange={(e) => setScenePrompt(e.target.value)}
             />
-            <p className="text-xs text-gray-500 mt-1">Use {`{class}`} as placeholder for detected entity</p>
-          </div>
-
-          {/* Attached actions */}
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <span className="text-sm font-medium">⚡ Actions</span>
-              <button
-                type="button"
-                onClick={() => setShowActionPicker(true)}
-                className="text-xs text-blue-600 hover:underline"
-              >
-                + Attach
-              </button>
+            <div className="flex items-center gap-2 mb-2">
+              <label className="text-xs text-gray-500 whitespace-nowrap">Interval (seconds)</label>
+              <input
+                className="w-20 border rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                type="number"
+                min={1}
+                placeholder="10"
+                value={scenePromptInterval}
+                onChange={(e) => setScenePromptInterval(e.target.value)}
+              />
             </div>
-            {actionIds.length === 0 ? (
-              <p className="text-xs text-gray-400">No actions attached.</p>
-            ) : (
-              <div className="flex flex-wrap gap-1">
-                {actionIds.map((id) => {
-                  const a = availableActions.find((x) => x.id === id)
-                  if (!a) return null
-                  return (
-                    <span
-                      key={id}
-                      className="inline-flex items-center gap-1 bg-blue-50 text-blue-800 text-xs px-2 py-0.5 rounded-full"
-                    >
-                      {a.name}
-                      <button
-                        type="button"
-                        onClick={() => setActionIds((ids) => ids.filter((x) => x !== id))}
-                        className="text-blue-400 hover:text-blue-700"
-                      >
-                        ×
-                      </button>
-                    </span>
-                  )
-                })}
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-xs font-medium">Prompt Actions</span>
+                <button
+                  type="button"
+                  onClick={() => setShowPromptActionPicker(true)}
+                  className="text-xs text-blue-600 hover:underline"
+                >
+                  + Attach
+                </button>
               </div>
-            )}
+              {scenePromptActionIds.length === 0 ? (
+                <p className="text-xs text-gray-400">No actions attached.</p>
+              ) : (
+                <div className="flex flex-wrap gap-1">
+                  {scenePromptActionIds.map((id) => {
+                    const a = availableActions.find((x) => x.id === id)
+                    if (!a) return null
+                    return (
+                      <span
+                        key={id}
+                        className="inline-flex items-center gap-1 bg-purple-50 text-purple-800 text-xs px-2 py-0.5 rounded-full"
+                      >
+                        {a.name}
+                        <button
+                          type="button"
+                          onClick={() => setScenePromptActionIds((ids) => ids.filter((x) => x !== id))}
+                          className="text-purple-400 hover:text-purple-700"
+                        >
+                          x
+                        </button>
+                      </span>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
           </div>
 
           {saveError && <p className="text-red-600 text-xs">{saveError}</p>}
@@ -253,6 +270,7 @@ export default function SceneConfigPage({ scene: initialScene, navigate }: Props
               imageHeight={imageHeight}
               rects={rects}
               onChange={setRects}
+              availableActions={availableActions}
             />
           ) : (
             <div className="h-full flex items-center justify-center text-gray-400 text-center">
@@ -265,13 +283,13 @@ export default function SceneConfigPage({ scene: initialScene, navigate }: Props
         </div>
       </form>
 
-      {/* Action picker modal */}
-      {showActionPicker && (
+      {/* Prompt action picker modal */}
+      {showPromptActionPicker && (
         <ActionPickerModal
           available={availableActions}
-          selected={actionIds}
-          onConfirm={(ids) => { setActionIds(ids); setShowActionPicker(false) }}
-          onCancel={() => setShowActionPicker(false)}
+          selected={scenePromptActionIds}
+          onConfirm={(ids) => { setScenePromptActionIds(ids); setShowPromptActionPicker(false) }}
+          onCancel={() => setShowPromptActionPicker(false)}
         />
       )}
     </div>

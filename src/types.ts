@@ -8,6 +8,10 @@ export interface NormRect {
   x2: number
   y2: number
   classes: EntityClass[]
+  prompt?: string
+  depthEnabled?: boolean
+  depthMargin?: number
+  actionIds?: string[]
 }
 
 export interface Scene {
@@ -18,8 +22,9 @@ export interface Scene {
   cameraUsername?: string
   cameraPassword?: string
   rects: NormRect[]
-  actionIds: string[]
-  vlmPrompt?: string
+  scenePrompt?: string
+  scenePromptInterval?: number
+  scenePromptActionIds?: string[]
   imageBase64?: string
   imageWidth?: number
   imageHeight?: number

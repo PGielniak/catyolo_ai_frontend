@@ -35,6 +35,10 @@ async function fromApiResponse(json: any): Promise<Scene> {
           x2: (z.x + z.width) / imgW,
           y2: (z.y + z.height) / imgH,
           classes: (z.forbidden_classes ?? []) as EntityClass[],
+          prompt: z.vlm_prompt ?? undefined,
+          depthEnabled: z.depth_enabled ?? undefined,
+          depthMargin: z.depth_margin ?? undefined,
+          actionIds: z.action_ids ?? undefined,
         }))
       : []
 
@@ -46,8 +50,9 @@ async function fromApiResponse(json: any): Promise<Scene> {
     cameraUsername: json['camera_username'] ?? undefined,
     cameraPassword: json['camera_password'] ?? undefined,
     rects,
-    actionIds: json['action_ids'] ?? [],
-    vlmPrompt: json['vlm_prompt'] ?? undefined,
+    scenePrompt: json['scene_prompt'] ?? undefined,
+    scenePromptInterval: json['scene_prompt_interval'] ?? undefined,
+    scenePromptActionIds: json['scene_prompt_action_ids'] ?? undefined,
     imageBase64,
     imageWidth: imgW > 0 ? imgW : undefined,
     imageHeight: imgH > 0 ? imgH : undefined,
@@ -81,6 +86,10 @@ async function toApiRequest(scene: Scene): Promise<Record<string, unknown>> {
             width: Math.round((x2 - x1) * w),
             height: Math.round((y2 - y1) * h),
             forbidden_classes: r.classes,
+            vlm_prompt: r.prompt?.trim() || null,
+            depth_enabled: r.depthEnabled ?? null,
+            depth_margin: r.depthMargin ?? null,
+            action_ids: r.actionIds?.length ? r.actionIds : null,
           }
         })
       : []
@@ -93,8 +102,9 @@ async function toApiRequest(scene: Scene): Promise<Record<string, unknown>> {
     camera_password: scene.cameraPassword || null,
     image: { image: b64 },
     red_zones: redZones,
-    action_ids: scene.actionIds.length ? scene.actionIds : null,
-    vlm_prompt: scene.vlmPrompt || null,
+    scene_prompt: scene.scenePrompt?.trim() || null,
+    scene_prompt_interval: scene.scenePromptInterval ?? null,
+    scene_prompt_action_ids: scene.scenePromptActionIds?.length ? scene.scenePromptActionIds : null,
   }
 }
 

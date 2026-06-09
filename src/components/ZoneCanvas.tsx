@@ -1,5 +1,5 @@
 import { useRef, useEffect, useState, useCallback } from 'react'
-import type { NormRect, EntityClass } from '../types'
+import type { NormRect, EntityClass, CatyoloAction } from '../types'
 
 const ENTITY_LABELS: Record<EntityClass, string> = {
   person: 'Person',
@@ -9,18 +9,35 @@ const ALL_CLASSES: EntityClass[] = ['person', 'cat']
 
 interface ClassPickerProps {
   initial: EntityClass[]
+  initialPrompt: string
+  initialDepthEnabled: boolean
+  initialDepthMargin: number
+  initialActionIds: string[]
+  availableActions: CatyoloAction[]
   isNew: boolean
-  onConfirm: (classes: EntityClass[]) => void
+  onConfirm: (classes: EntityClass[], prompt: string, depthEnabled: boolean, depthMargin: number, actionIds: string[]) => void
   onCancel: () => void
 }
 
-function ClassPicker({ initial, isNew, onConfirm, onCancel }: ClassPickerProps) {
+function ClassPicker({ initial, initialPrompt, initialDepthEnabled, initialDepthMargin, initialActionIds, availableActions, isNew, onConfirm, onCancel }: ClassPickerProps) {
   const [selected, setSelected] = useState<Set<EntityClass>>(new Set(initial))
+  const [prompt, setPrompt] = useState(initialPrompt)
+  const [depthEnabled, setDepthEnabled] = useState(initialDepthEnabled)
+  const [depthMargin, setDepthMargin] = useState(initialDepthMargin)
+  const [actionSel, setActionSel] = useState<Set<string>>(new Set(initialActionIds))
 
   function toggle(c: EntityClass) {
     setSelected((prev) => {
       const next = new Set(prev)
       next.has(c) ? next.delete(c) : next.add(c)
+      return next
+    })
+  }
+
+  function toggleAction(id: string) {
+    setActionSel((prev) => {
+      const next = new Set(prev)
+      next.has(id) ? next.delete(id) : next.add(id)
       return next
     })
   }
@@ -47,12 +64,82 @@ function ClassPicker({ initial, isNew, onConfirm, onCancel }: ClassPickerProps) 
             </label>
           ))}
         </div>
+
+        <div className="mb-5">
+          <label className="text-sm font-medium block mb-1">VLM Prompt</label>
+          <textarea
+            className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
+            placeholder="Is the {class} attacking a plant? Answer with Yes or No only"
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            rows={2}
+          />
+          <p className="text-xs text-gray-500 mt-1">
+            Asked when a restricted entity enters this zone. Use {`{class}`} as placeholder for the detected entity.
+          </p>
+        </div>
+
+        <div className="mb-5">
+          <label className="flex items-center gap-3 cursor-pointer mb-3">
+            <input
+              type="checkbox"
+              checked={depthEnabled}
+              onChange={(e) => setDepthEnabled(e.target.checked)}
+              className="w-4 h-4 accent-blue-600"
+            />
+            <span className="text-sm font-medium">Depth Gating</span>
+          </label>
+          {depthEnabled && (
+            <div>
+              <label className="text-sm font-medium block mb-1">Depth Margin</label>
+              <input
+                type="range"
+                min="0.05"
+                max="0.50"
+                step="0.01"
+                value={depthMargin}
+                onChange={(e) => setDepthMargin(parseFloat(e.target.value))}
+                className="w-full"
+              />
+              <div className="flex justify-between text-xs text-gray-500">
+                <span>Strict (0.05)</span>
+                <span>{depthMargin.toFixed(2)}</span>
+                <span>Loose (0.50)</span>
+              </div>
+            </div>
+          )}
+          <p className="text-xs text-gray-500 mt-1">
+            When enabled, VLM only fires if the detected object&apos;s depth matches the zone&apos;s reference depth.
+          </p>
+        </div>
+
+        <div className="mb-5">
+          <label className="text-sm font-medium block mb-1">Actions</label>
+          {availableActions.length === 0 ? (
+            <p className="text-xs text-gray-400">No actions defined. Add some in Settings.</p>
+          ) : (
+            <div className="space-y-1 max-h-24 overflow-y-auto">
+              {availableActions.map((a) => (
+                <label key={a.id} className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={actionSel.has(a.id)}
+                    onChange={() => toggleAction(a.id)}
+                    className="w-3.5 h-3.5 accent-blue-600"
+                  />
+                  <span className="text-xs">{a.name}</span>
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+
         <div className="flex gap-3">
           <button onClick={onCancel} className="flex-1 border rounded-lg py-2 hover:bg-gray-50">
             Cancel
           </button>
           <button
-            onClick={() => onConfirm(Array.from(selected))}
+            onClick={() => onConfirm(Array.from(selected), prompt, depthEnabled, depthMargin, Array.from(actionSel))}
             className="flex-1 bg-blue-600 text-white rounded-lg py-2 hover:bg-blue-700"
           >
             Apply
@@ -71,6 +158,10 @@ interface Pending {
   a: { x: number; y: number }
   b: { x: number; y: number }
   initial: EntityClass[]
+  initialPrompt: string
+  initialDepthEnabled: boolean
+  initialDepthMargin: number
+  initialActionIds: string[]
 }
 
 interface Props {
@@ -79,6 +170,7 @@ interface Props {
   imageHeight: number
   rects: NormRect[]
   onChange: (rects: NormRect[]) => void
+  availableActions: CatyoloAction[]
 }
 
 function computeImageRect(canvasW: number, canvasH: number, imgW: number, imgH: number) {
@@ -93,7 +185,7 @@ function computeImageRect(canvasW: number, canvasH: number, imgW: number, imgH: 
   }
 }
 
-export default function ZoneCanvas({ imageBase64, imageWidth, imageHeight, rects, onChange }: Props) {
+export default function ZoneCanvas({ imageBase64, imageWidth, imageHeight, rects, onChange, availableActions }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const [canvasSize, setCanvasSize] = useState({ w: 0, h: 0 })
@@ -216,10 +308,14 @@ export default function ZoneCanvas({ imageBase64, imageWidth, imageHeight, rects
           a: { x: rects[idx].x1, y: rects[idx].y1 },
           b: { x: rects[idx].x2, y: rects[idx].y2 },
           initial: [...rects[idx].classes],
+          initialPrompt: rects[idx].prompt ?? '',
+          initialDepthEnabled: rects[idx].depthEnabled ?? false,
+          initialDepthMargin: rects[idx].depthMargin ?? 0.20,
+          initialActionIds: rects[idx].actionIds ?? [],
         })
       }
     } else {
-      setPending({ type: 'new', a: dragStart, b: end, initial: [] })
+      setPending({ type: 'new', a: dragStart, b: end, initial: [], initialPrompt: '', initialDepthEnabled: false, initialDepthMargin: 0.20, initialActionIds: [] })
     }
   }, [dragStart, canvasSize, imageWidth, imageHeight, rects])
 
@@ -261,22 +357,29 @@ export default function ZoneCanvas({ imageBase64, imageWidth, imageHeight, rects
           a: { x: rects[idx].x1, y: rects[idx].y1 },
           b: { x: rects[idx].x2, y: rects[idx].y2 },
           initial: [...rects[idx].classes],
+          initialPrompt: rects[idx].prompt ?? '',
+          initialDepthEnabled: rects[idx].depthEnabled ?? false,
+          initialDepthMargin: rects[idx].depthMargin ?? 0.20,
+          initialActionIds: rects[idx].actionIds ?? [],
         })
       }
     } else {
-      setPending({ type: 'new', a: dragStart, b: end, initial: [] })
+      setPending({ type: 'new', a: dragStart, b: end, initial: [], initialPrompt: '', initialDepthEnabled: false, initialDepthMargin: 0.20, initialActionIds: [] })
     }
   }, [dragStart, dragEnd, canvasSize, imageWidth, imageHeight, rects])
 
-  function handleClassConfirm(classes: EntityClass[]) {
+  function handleClassConfirm(classes: EntityClass[], prompt: string, depthEnabled: boolean, depthMargin: number, actionIds: string[]) {
     if (!pending) return
+    const trimmedPrompt = prompt.trim() || undefined
+    const dz = depthEnabled ? { depthEnabled, depthMargin } : {}
+    const actIds = actionIds.length ? { actionIds } : {}
     if (pending.type === 'new') {
-      const newRect: NormRect = { x1: pending.a.x, y1: pending.a.y, x2: pending.b.x, y2: pending.b.y, classes }
+      const newRect: NormRect = { x1: pending.a.x, y1: pending.a.y, x2: pending.b.x, y2: pending.b.y, classes, prompt: trimmedPrompt, ...dz, ...actIds }
       onChange([...rects, newRect])
       setRedoStack([])
     } else if (pending.type === 'edit' && pending.index !== undefined) {
       const updated = [...rects]
-      updated[pending.index] = { ...updated[pending.index], classes }
+      updated[pending.index] = { ...updated[pending.index], classes, prompt: trimmedPrompt, ...dz, ...actIds }
       onChange(updated)
     }
     setPending(null)
@@ -334,6 +437,11 @@ export default function ZoneCanvas({ imageBase64, imageWidth, imageHeight, rects
       {pending && (
         <ClassPicker
           initial={pending.initial}
+          initialPrompt={pending.initialPrompt}
+          initialDepthEnabled={pending.initialDepthEnabled}
+          initialDepthMargin={pending.initialDepthMargin}
+          initialActionIds={pending.initialActionIds}
+          availableActions={availableActions}
           isNew={pending.type === 'new'}
           onConfirm={handleClassConfirm}
           onCancel={() => setPending(null)}
