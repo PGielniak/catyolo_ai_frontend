@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { CatyoloAction, ActionType, WebhookAuthType, Page, EntityClass, PresenceCountRule } from '../types'
+import type { CatyoloAction, ActionType, WebhookAuthType, Page } from '../types'
 import { ACTION_TYPE_LABELS, WEBHOOK_AUTH_LABELS } from '../types'
 import { actionService } from '../services/actionService'
 
@@ -35,21 +35,19 @@ export default function ActionsPage({ navigate }: Props) {
 
   function iconForType(type: ActionType) {
     const icons: Record<ActionType, string> = {
-      inApp: '🔔',
       telegram: '✈️',
       webhook: '🔗',
-      presenceNotification: '👥',
+      smbFileshare: '📁',
     }
     return icons[type]
   }
 
   function subtitleForAction(a: CatyoloAction) {
     switch (a.type) {
-      case 'inApp': return a.message ?? a.type
       case 'telegram': return `Chat: ${a.telegramChatId ?? '—'}`
       case 'webhook': return `${a.webhookUrl ?? '—'} · ${a.webhookAuthType ?? 'none'}`
-      case 'presenceNotification':
-        return `${a.presenceCountRules?.length ?? 0} rule(s) · ${a.presenceActionIds?.length ?? 0} action(s)`
+      case 'smbFileshare':
+        return `${a.smbHost ?? '—'}:${a.smbPort ?? 445}/${a.smbShare ?? '—'}/${a.smbFolder ?? '—'}`
     }
   }
 
@@ -99,7 +97,6 @@ export default function ActionsPage({ navigate }: Props) {
       {editing !== undefined && (
         <ActionDialog
           existing={editing}
-          availableActions={actions.filter((a) => a.id !== editing?.id)}
           onSave={handleSave}
           onCancel={() => setEditing(undefined)}
         />
@@ -112,18 +109,13 @@ export default function ActionsPage({ navigate }: Props) {
 
 interface DialogProps {
   existing: CatyoloAction | null
-  availableActions: CatyoloAction[]
   onSave: (a: CatyoloAction) => void
   onCancel: () => void
 }
 
-const ENTITY_CLASSES: EntityClass[] = ['person', 'cat']
-const ENTITY_LABELS: Record<EntityClass, string> = { person: 'Person', cat: 'Cat' }
-
-function ActionDialog({ existing, availableActions, onSave, onCancel }: DialogProps) {
+function ActionDialog({ existing, onSave, onCancel }: DialogProps) {
   const [name, setName] = useState(existing?.name ?? '')
-  const [type, setType] = useState<ActionType>(existing?.type ?? 'inApp')
-  const [message, setMessage] = useState(existing?.message ?? '')
+  const [type, setType] = useState<ActionType>(existing?.type ?? 'telegram')
   // Telegram
   const [tgToken, setTgToken] = useState(existing?.telegramBotToken ?? '')
   const [tgChat, setTgChat] = useState(existing?.telegramChatId ?? '')
@@ -137,14 +129,22 @@ function ActionDialog({ existing, availableActions, onSave, onCancel }: DialogPr
   const [whClientId, setWhClientId] = useState(existing?.webhookClientId ?? '')
   const [whClientSecret, setWhClientSecret] = useState(existing?.webhookClientSecret ?? '')
   const [whTokenEndpoint, setWhTokenEndpoint] = useState(existing?.webhookTokenEndpoint ?? '')
-  // Presence
-  const [presenceActionIds, setPresenceActionIds] = useState<string[]>(existing?.presenceActionIds ?? [])
-  const [rules, setRules] = useState<PresenceCountRule[]>(existing?.presenceCountRules ?? [])
+  // SMB
+  const [smbHost, setSmbHost] = useState(existing?.smbHost ?? '')
+  const [smbPort, setSmbPort] = useState<string>(existing?.smbPort ? String(existing.smbPort) : '445')
+  const [smbShare, setSmbShare] = useState(existing?.smbShare ?? '')
+  const [smbFolder, setSmbFolder] = useState(existing?.smbFolder ?? '')
+  const [smbUsername, setSmbUsername] = useState(existing?.smbUsername ?? '')
+  const [smbPassword, setSmbPassword] = useState(existing?.smbPassword ?? '')
+  const [smbDomain, setSmbDomain] = useState(existing?.smbDomain ?? '')
   // Visibility toggles
   const [showTgToken, setShowTgToken] = useState(false)
   const [showPass, setShowPass] = useState(false)
   const [showApiKey, setShowApiKey] = useState(false)
   const [showSecret, setShowSecret] = useState(false)
+  const [showSmbPass, setShowSmbPass] = useState(false)
+  const [smbTestStatus, setSmbTestStatus] = useState<{ ok: boolean; message: string } | null>(null)
+  const [smbTesting, setSmbTesting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   function submit(e: React.FormEvent) {
@@ -153,12 +153,23 @@ function ActionDialog({ existing, availableActions, onSave, onCancel }: DialogPr
     if (type === 'telegram' && !tgToken.trim()) { setError('Bot token is required'); return }
     if (type === 'telegram' && !tgChat.trim()) { setError('Chat ID is required'); return }
     if (type === 'webhook' && !whUrl.trim()) { setError('Webhook URL is required'); return }
+    if (type === 'smbFileshare') {
+      if (!smbHost.trim()) { setError('SMB host is required'); return }
+      if (!smbShare.trim()) { setError('SMB share is required'); return }
+      if (!smbFolder.trim()) { setError('SMB folder is required'); return }
+      if (!smbUsername.trim()) { setError('SMB username is required'); return }
+      if (!smbPassword) { setError('SMB password is required'); return }
+      const portNum = parseInt(smbPort, 10)
+      if (!Number.isFinite(portNum) || portNum <= 0 || portNum > 65535) {
+        setError('SMB port must be a number between 1 and 65535')
+        return
+      }
+    }
 
     const action: CatyoloAction = {
       id: existing?.id ?? '',
       name: name.trim(),
       type,
-      ...(type === 'inApp' && message ? { message } : {}),
       ...(type === 'telegram' ? {
         telegramBotToken: tgToken.trim() || undefined,
         telegramChatId: tgChat.trim() || undefined,
@@ -171,24 +182,17 @@ function ActionDialog({ existing, availableActions, onSave, onCancel }: DialogPr
         ...(whAuth === 'apiKey' ? { webhookApiKey: whApiKey.trim() || undefined } : {}),
         ...(whAuth === 'oauth2' ? { webhookClientId: whClientId.trim() || undefined, webhookClientSecret: whClientSecret.trim() || undefined, webhookTokenEndpoint: whTokenEndpoint.trim() || undefined } : {}),
       } : {}),
-      ...(type === 'presenceNotification' ? {
-        presenceActionIds,
-        presenceCountRules: rules,
+      ...(type === 'smbFileshare' ? {
+        smbHost: smbHost.trim(),
+        smbPort: parseInt(smbPort, 10) || 445,
+        smbShare: smbShare.trim(),
+        smbFolder: smbFolder.trim().replace(/^\/+|\/+$/g, ''),
+        smbUsername: smbUsername.trim(),
+        smbPassword: smbPassword,
+        smbDomain: smbDomain.trim() || undefined,
       } : {}),
     }
     onSave(action)
-  }
-
-  function addRule() {
-    setRules((r) => [...r, { entityClass: 'person', count: 1 }])
-  }
-
-  function removeRule(i: number) {
-    setRules((r) => r.filter((_, idx) => idx !== i))
-  }
-
-  function updateRule(i: number, patch: Partial<PresenceCountRule>) {
-    setRules((r) => r.map((rule, idx) => idx === i ? { ...rule, ...patch } : rule))
   }
 
   return (
@@ -213,12 +217,6 @@ function ActionDialog({ existing, availableActions, onSave, onCancel }: DialogPr
 
           <hr />
 
-          {type === 'inApp' && (
-            <Field label="Notification Message (optional)">
-              <textarea className="field" rows={3} value={message} onChange={(e) => setMessage(e.target.value)} />
-            </Field>
-          )}
-
           {type === 'telegram' && (
             <>
               <Field label="Bot Token *">
@@ -228,7 +226,16 @@ function ActionDialog({ existing, availableActions, onSave, onCancel }: DialogPr
                 <input className="field" placeholder="-100123456789" value={tgChat} onChange={(e) => setTgChat(e.target.value)} />
               </Field>
               <Field label="Message Template (optional)">
-                <textarea className="field" rows={2} placeholder="Alert: {{zone}} at {{time}}" value={tgTemplate} onChange={(e) => setTgTemplate(e.target.value)} />
+                <textarea
+                  className="field"
+                  rows={2}
+                  placeholder="🚨 {trigger} detected: {class} at {ts}"
+                  value={tgTemplate}
+                  onChange={(e) => setTgTemplate(e.target.value)}
+                />
+                <p className="text-xs text-gray-400 mt-1">
+                  Placeholders: <code>{'{trigger}'}</code>, <code>{'{class}'}</code>, <code>{'{ts}'}</code>
+                </p>
               </Field>
             </>
           )}
@@ -258,6 +265,7 @@ function ActionDialog({ existing, availableActions, onSave, onCancel }: DialogPr
               {whAuth === 'apiKey' && (
                 <Field label="API Key *">
                   <SecretInput value={whApiKey} onChange={setWhApiKey} show={showApiKey} onToggle={() => setShowApiKey((v) => !v)} />
+                  <p className="text-xs text-gray-400 mt-1">Sent as <code>Authorization: Bearer …</code></p>
                 </Field>
               )}
               {whAuth === 'oauth2' && (
@@ -276,63 +284,71 @@ function ActionDialog({ existing, availableActions, onSave, onCancel }: DialogPr
             </>
           )}
 
-          {type === 'presenceNotification' && (
+          {type === 'smbFileshare' && (
             <>
-              <div>
-                <p className="text-sm font-medium mb-2">Trigger Actions</p>
-                {availableActions.length === 0 ? (
-                  <p className="text-sm text-gray-400">No other actions available.</p>
-                ) : (
-                  <div className="flex flex-wrap gap-2">
-                    {availableActions.map((a) => (
-                      <label key={a.id} className="flex items-center gap-1.5 cursor-pointer text-sm">
-                        <input
-                          type="checkbox"
-                          checked={presenceActionIds.includes(a.id)}
-                          onChange={(e) => {
-                            setPresenceActionIds((ids) =>
-                              e.target.checked ? [...ids, a.id] : ids.filter((x) => x !== a.id)
-                            )
-                          }}
-                          className="accent-blue-600"
-                        />
-                        {a.name}
-                      </label>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <p className="text-sm font-medium">Count Rules</p>
-                  <button type="button" onClick={addRule} className="text-xs text-blue-600 hover:underline">+ Add Rule</button>
-                </div>
-                {rules.length === 0 ? (
-                  <p className="text-xs text-gray-400">No rules yet — action triggers on any detection.</p>
-                ) : (
-                  <div className="space-y-2">
-                    {rules.map((rule, i) => (
-                      <div key={i} className="flex items-center gap-2">
-                        <select
-                          className="field flex-1 text-sm"
-                          value={rule.entityClass}
-                          onChange={(e) => updateRule(i, { entityClass: e.target.value as EntityClass })}
-                        >
-                          {ENTITY_CLASSES.map((c) => <option key={c} value={c}>{ENTITY_LABELS[c]}</option>)}
-                        </select>
-                        <span className="text-sm font-bold text-gray-500">&gt;</span>
-                        <input
-                          type="number"
-                          min={1}
-                          className="field w-20 text-sm"
-                          value={rule.count}
-                          onChange={(e) => updateRule(i, { count: parseInt(e.target.value, 10) || 1 })}
-                        />
-                        <button type="button" onClick={() => removeRule(i)} className="text-red-500 hover:text-red-700">✕</button>
-                      </div>
-                    ))}
-                  </div>
+              <p className="text-xs text-gray-500 bg-blue-50 border border-blue-100 rounded p-2">
+                The share must be reachable from the worker host (LAN, Tailscale, or any routable IP).
+                Each event lands in a timestamped subfolder containing
+                <code> raw_frame.jpg</code>, <code>annotated.jpg</code>, and <code>metadata.json</code>.
+              </p>
+              <Field label="Host (IP or hostname) *">
+                <input className="field" placeholder="192.168.1.10" value={smbHost} onChange={(e) => { setSmbHost(e.target.value); setSmbTestStatus(null) }} />
+              </Field>
+              <Field label="Port *">
+                <input
+                  className="field"
+                  type="number"
+                  min={1}
+                  max={65535}
+                  value={smbPort}
+                  onChange={(e) => { setSmbPort(e.target.value); setSmbTestStatus(null) }}
+                />
+              </Field>
+              <Field label="Share *">
+                <input className="field" placeholder="catyolo" value={smbShare} onChange={(e) => setSmbShare(e.target.value)} />
+              </Field>
+              <Field label="Folder (under share) *">
+                <input
+                  className="field"
+                  placeholder="events"
+                  value={smbFolder}
+                  onChange={(e) => setSmbFolder(e.target.value)}
+                />
+                <p className="text-xs text-gray-400 mt-1">Subfolders allowed (e.g. <code>events/cam1</code>). Leading/trailing slashes are trimmed.</p>
+              </Field>
+              <Field label="Username *">
+                <input className="field" value={smbUsername} onChange={(e) => setSmbUsername(e.target.value)} />
+              </Field>
+              <Field label="Password *">
+                <SecretInput value={smbPassword} onChange={setSmbPassword} show={showSmbPass} onToggle={() => setShowSmbPass((v) => !v)} />
+              </Field>
+              <Field label="Domain (optional)">
+                <input className="field" placeholder="WORKGROUP" value={smbDomain} onChange={(e) => setSmbDomain(e.target.value)} />
+              </Field>
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={!smbHost.trim() || smbTesting}
+                  onClick={async () => {
+                    setSmbTesting(true)
+                    setSmbTestStatus(null)
+                    try {
+                      const result = await actionService.testSmb(smbHost.trim(), parseInt(smbPort, 10) || 445)
+                      setSmbTestStatus(result)
+                    } catch (e) {
+                      setSmbTestStatus({ ok: false, message: e instanceof Error ? e.message : 'Network error' })
+                    } finally {
+                      setSmbTesting(false)
+                    }
+                  }}
+                  className="text-sm px-3 py-1.5 rounded-lg border border-blue-300 text-blue-600 hover:bg-blue-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  {smbTesting ? 'Testing…' : 'Test Connection'}
+                </button>
+                {smbTestStatus && (
+                  <span className={`text-sm ${smbTestStatus.ok ? 'text-green-600' : 'text-red-500'}`}>
+                    {smbTestStatus.ok ? '✓' : '✗'} {smbTestStatus.message}
+                  </span>
                 )}
               </div>
             </>

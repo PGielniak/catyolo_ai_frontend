@@ -32,13 +32,12 @@ export interface Scene {
 
 // ── Action ────────────────────────────────────────────────────────────────────
 
-export type ActionType = 'inApp' | 'telegram' | 'webhook' | 'presenceNotification'
+export type ActionType = 'telegram' | 'webhook' | 'smbFileshare'
 
 export const ACTION_TYPE_LABELS: Record<ActionType, string> = {
-  inApp: 'In-App Notification',
   telegram: 'Telegram Notification',
   webhook: 'Webhook',
-  presenceNotification: 'Presence Notification',
+  smbFileshare: 'SMB Fileshare Upload',
 }
 
 export type WebhookAuthType = 'none' | 'basicAuth' | 'apiKey' | 'oauth2'
@@ -50,17 +49,10 @@ export const WEBHOOK_AUTH_LABELS: Record<WebhookAuthType, string> = {
   oauth2: 'OAuth 2.0',
 }
 
-export interface PresenceCountRule {
-  entityClass: EntityClass
-  count: number
-}
-
 export interface CatyoloAction {
   id: string
   name: string
   type: ActionType
-  // in-app
-  message?: string
   // telegram
   telegramBotToken?: string
   telegramChatId?: string
@@ -74,9 +66,14 @@ export interface CatyoloAction {
   webhookClientId?: string
   webhookClientSecret?: string
   webhookTokenEndpoint?: string
-  // presence
-  presenceActionIds?: string[]
-  presenceCountRules?: PresenceCountRule[]
+  // smb fileshare
+  smbHost?: string
+  smbPort?: number
+  smbShare?: string
+  smbFolder?: string
+  smbUsername?: string
+  smbPassword?: string
+  smbDomain?: string
 }
 
 // ── Navigation ────────────────────────────────────────────────────────────────

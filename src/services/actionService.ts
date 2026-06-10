@@ -1,21 +1,14 @@
 import { api } from '../api'
-import type { CatyoloAction, ActionType, WebhookAuthType, PresenceCountRule } from '../types'
+import type { CatyoloAction, ActionType, WebhookAuthType } from '../types'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function fromApiResponse(json: any): CatyoloAction {
   const config: any = json['action_config'] ?? {}
-  const rules: PresenceCountRule[] | undefined = config.presenceCountRules
-    ? config.presenceCountRules.map((r: any) => ({
-        entityClass: r.entity_class,
-        count: r.count,
-      }))
-    : undefined
 
   return {
     id: json['action_id'] ?? '',
     name: json['action_name'],
-    type: (json['action_type'] ?? 'inApp') as ActionType,
-    message: config.message,
+    type: (json['action_type'] ?? 'telegram') as ActionType,
     telegramBotToken: config.telegramBotToken,
     telegramChatId: config.telegramChatId,
     telegramMessageTemplate: config.telegramMessageTemplate,
@@ -27,15 +20,19 @@ function fromApiResponse(json: any): CatyoloAction {
     webhookClientId: config.webhookClientId,
     webhookClientSecret: config.webhookClientSecret,
     webhookTokenEndpoint: config.webhookTokenEndpoint,
-    presenceActionIds: config.presenceActionIds,
-    presenceCountRules: rules,
+    smbHost: config.smbHost,
+    smbPort: typeof config.smbPort === 'number' ? config.smbPort : undefined,
+    smbShare: config.smbShare,
+    smbFolder: config.smbFolder,
+    smbUsername: config.smbUsername,
+    smbPassword: config.smbPassword,
+    smbDomain: config.smbDomain,
   }
 }
 
 function toApiRequest(action: CatyoloAction): Record<string, unknown> {
   const config: Record<string, unknown> = {}
 
-  if (action.type === 'inApp' && action.message) config.message = action.message
   if (action.type === 'telegram') {
     if (action.telegramBotToken) config.telegramBotToken = action.telegramBotToken
     if (action.telegramChatId) config.telegramChatId = action.telegramChatId
@@ -51,12 +48,14 @@ function toApiRequest(action: CatyoloAction): Record<string, unknown> {
     if (action.webhookClientSecret) config.webhookClientSecret = action.webhookClientSecret
     if (action.webhookTokenEndpoint) config.webhookTokenEndpoint = action.webhookTokenEndpoint
   }
-  if (action.type === 'presenceNotification') {
-    config.presenceActionIds = action.presenceActionIds ?? []
-    config.presenceCountRules = (action.presenceCountRules ?? []).map((r) => ({
-      entity_class: r.entityClass,
-      count: r.count,
-    }))
+  if (action.type === 'smbFileshare') {
+    if (action.smbHost) config.smbHost = action.smbHost
+    if (action.smbPort) config.smbPort = action.smbPort
+    if (action.smbShare) config.smbShare = action.smbShare
+    if (action.smbFolder) config.smbFolder = action.smbFolder
+    if (action.smbUsername) config.smbUsername = action.smbUsername
+    if (action.smbPassword) config.smbPassword = action.smbPassword
+    if (action.smbDomain) config.smbDomain = action.smbDomain
   }
 
   return {
@@ -85,5 +84,12 @@ export const actionService = {
 
   async delete(id: string): Promise<void> {
     await api.delete(`/action/delete/${id}`)
+  },
+
+  async testSmb(host: string, port: number): Promise<{ ok: boolean; message: string }> {
+    return api.post<{ ok: boolean; message: string }>('/action/test-smb', {
+      smb_host: host,
+      smb_port: port,
+    })
   },
 }
