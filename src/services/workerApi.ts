@@ -41,4 +41,13 @@ export const workerApi = {
     const json = await res.json()
     return json.tuning as DepthTuning
   },
+
+  async toggleDepth(sceneId: string): Promise<{ scene_id: string; depth_show: boolean }> {
+    const res = await fetch(`${baseUrl()}/toggle_depth/${sceneId}`, {
+      headers: { accept: 'application/json' },
+      signal: AbortSignal.timeout(5000),
+    })
+    if (!res.ok) throw new Error(`Worker returned ${res.status}: ${await res.text()}`)
+    return res.json()
+  },
 }

@@ -2,11 +2,13 @@
 
 export type EntityClass = 'person' | 'cat'
 
-export interface NormRect {
-  x1: number
-  y1: number
-  x2: number
-  y2: number
+export interface Point {
+  x: number
+  y: number
+}
+
+export interface NormZone {
+  points: Point[]
   classes: EntityClass[]
   prompt?: string
   vlmDecidesTrigger?: boolean
@@ -15,6 +17,9 @@ export interface NormRect {
   actionIds?: string[]
 }
 
+/** @deprecated Use NormZone instead */
+export type NormRect = NormZone
+
 export interface Scene {
   id: string
   name: string
@@ -22,7 +27,9 @@ export interface Scene {
   cameraPort: string
   cameraUsername?: string
   cameraPassword?: string
-  rects: NormRect[]
+  zones: NormZone[]
+  /** @deprecated Use zones instead */
+  rects?: NormZone[]
   scenePrompt?: string
   scenePromptInterval?: number
   scenePromptActionIds?: string[]

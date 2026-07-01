@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Scene, NormRect, CatyoloAction, Page, EntityClass } from '../types'
+import type { Scene, NormZone, CatyoloAction, Page, EntityClass } from '../types'
 import { api } from '../api'
 import { sceneService } from '../services/sceneService'
 import { actionService } from '../services/actionService'
@@ -17,7 +17,7 @@ export default function SceneConfigPage({ scene: initialScene, navigate }: Props
   const [cameraUsername, setCameraUsername] = useState(initialScene?.cameraUsername ?? '')
   const [cameraPassword, setCameraPassword] = useState(initialScene?.cameraPassword ?? '')
   const [showPassword, setShowPassword] = useState(false)
-  const [rects, setRects] = useState<NormRect[]>(initialScene?.rects ?? [])
+  const [zones, setZones] = useState<NormZone[]>(initialScene?.zones ?? initialScene?.rects ?? [])
   // scenePrompt is fixed — not user-editable; always sent as the global description prompt
   const [scenePromptInterval, setScenePromptInterval] = useState<string>(
     initialScene?.scenePromptInterval ? Math.round(initialScene.scenePromptInterval / 60).toString() : ''
@@ -99,7 +99,8 @@ export default function SceneConfigPage({ scene: initialScene, navigate }: Props
         cameraPort: cameraPort.trim(),
         cameraUsername: cameraUsername.trim() || undefined,
         cameraPassword: cameraPassword.trim() || undefined,
-        rects,
+        zones,
+        rects: zones,
         scenePrompt: 'Describe what you see in this image in one sentence.',
         scenePromptInterval: scenePromptInterval ? parseInt(scenePromptInterval, 10) * 60 : undefined,
         scenePromptActionIds,
@@ -145,7 +146,7 @@ export default function SceneConfigPage({ scene: initialScene, navigate }: Props
         </button>
       </header>
 
-      <form onSubmit={save} className="flex flex-col flex-1 overflow-hidden">
+      <form onSubmit={save} className="flex flex-col flex-1 overflow-y-auto">
         {/* Config panel */}
         <div className="p-4 space-y-3 bg-white border-b">
           <input
@@ -373,14 +374,14 @@ export default function SceneConfigPage({ scene: initialScene, navigate }: Props
         </div>
 
         {/* Canvas area */}
-        <div className="flex-1 overflow-hidden p-2 flex flex-col">
+        <div className="p-2 flex flex-col">
           {imageBase64 ? (
             <ZoneCanvas
               imageBase64={imageBase64}
               imageWidth={imageWidth}
               imageHeight={imageHeight}
-              rects={rects}
-              onChange={setRects}
+              zones={zones}
+              onChange={setZones}
               availableActions={availableActions}
             />
           ) : (

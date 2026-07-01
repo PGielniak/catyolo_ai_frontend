@@ -32,6 +32,7 @@ export default function DepthTuningPage({ navigate }: Props) {
   const [tuning, setTuning] = useState<DepthTuning | null>(null)
   const [loadingTuning, setLoadingTuning] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [depthShow, setDepthShow] = useState<boolean | null>(null)
 
   const [workerHost, setWorkerHost] = useState(storage.getWorkerHost())
   const [workerPort, setWorkerPort] = useState(storage.getWorkerPort())
@@ -46,6 +47,7 @@ export default function DepthTuningPage({ navigate }: Props) {
   useEffect(() => {
     if (!selectedId) return
     setLoadingTuning(true)
+    setDepthShow(null)
     setMsg(null)
     workerApi
       .getDepthTuning(selectedId)
@@ -82,6 +84,17 @@ export default function DepthTuningPage({ navigate }: Props) {
     setWorkerHost(workerHost.trim())
     setWorkerPort(workerPort.trim())
     setMsg({ ok: true, text: 'Worker address saved.' })
+  }
+
+  function toggleDepth() {
+    if (!selectedId) return
+    workerApi
+      .toggleDepth(selectedId)
+      .then((r) => {
+        setDepthShow(r.depth_show)
+        setMsg({ ok: true, text: r.depth_show ? 'Depth overlay on.' : 'Depth overlay off.' })
+      })
+      .catch((e) => setMsg({ ok: false, text: `Toggle failed: ${String(e)}` }))
   }
 
   const feedSrc = selectedId ? workerApi.feedUrl(selectedId) : null
@@ -135,7 +148,16 @@ export default function DepthTuningPage({ navigate }: Props) {
                   <span className="text-gray-500 text-sm">Select a scene</span>
                 )}
               </div>
-              <p className="text-xs text-gray-500 mt-2">Toggle the depth overlay on the worker page if the feed shows annotations only.</p>
+              <div className="flex items-center justify-between mt-2">
+                <p className="text-xs text-gray-500">Toggle the depth overlay if the feed shows annotations only.</p>
+                <button
+                  onClick={toggleDepth}
+                  disabled={!selectedId}
+                  className="text-xs px-2 py-1 border rounded hover:bg-gray-50 disabled:opacity-40"
+                >
+                  {depthShow === null ? 'Toggle depth overlay' : depthShow ? 'Hide depth overlay' : 'Show depth overlay'}
+                </button>
+              </div>
             </div>
 
             {/* Knobs */}

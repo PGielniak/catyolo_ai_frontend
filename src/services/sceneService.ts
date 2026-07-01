@@ -1,5 +1,5 @@
 import { api } from '../api'
-import type { Scene, NormRect, EntityClass } from '../types'
+import type { Scene, NormZone, Point, EntityClass } from '../types'
 
 async function getImageDimensions(base64: string): Promise<{ w: number; h: number }> {
   return new Promise((resolve, reject) => {
@@ -8,6 +8,41 @@ async function getImageDimensions(base64: string): Promise<{ w: number; h: numbe
     img.onerror = reject
     img.src = `data:image/jpeg;base64,${base64}`
   })
+}
+
+function parseZone(z: any, imgW: number, imgH: number): NormZone {
+  let points: Point[]
+  if (Array.isArray(z.points) && z.points.length >= 3) {
+    points = z.points.map((p: any) => {
+      const px = Array.isArray(p) ? p[0] : p.x
+      const py = Array.isArray(p) ? p[1] : p.y
+      return { x: px / imgW, y: py / imgH }
+    })
+  } else if (typeof z.width === 'number' && typeof z.height === 'number') {
+    // Legacy rectangle -> 4-point polygon
+    const x1 = (z.x ?? 0) / imgW
+    const y1 = (z.y ?? 0) / imgH
+    const x2 = ((z.x ?? 0) + z.width) / imgW
+    const y2 = ((z.y ?? 0) + z.height) / imgH
+    points = [
+      { x: x1, y: y1 },
+      { x: x2, y: y1 },
+      { x: x2, y: y2 },
+      { x: x1, y: y2 },
+    ]
+  } else {
+    points = []
+  }
+
+  return {
+    points,
+    classes: (z.forbidden_classes ?? []) as EntityClass[],
+    prompt: z.vlm_prompt ?? undefined,
+    vlmDecidesTrigger: z.vlm_decides_trigger ?? undefined,
+    depthEnabled: z.depth_enabled ?? undefined,
+    depthMargin: z.depth_margin ?? undefined,
+    actionIds: z.action_ids ?? undefined,
+  }
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -27,20 +62,9 @@ async function fromApiResponse(json: any): Promise<Scene> {
     }
   }
 
-  const rects: NormRect[] =
+  const zones: NormZone[] =
     imgW > 0 && imgH > 0
-      ? rawZones.map((z: any) => ({
-          x1: z.x / imgW,
-          y1: z.y / imgH,
-          x2: (z.x + z.width) / imgW,
-          y2: (z.y + z.height) / imgH,
-          classes: (z.forbidden_classes ?? []) as EntityClass[],
-          prompt: z.vlm_prompt ?? undefined,
-          vlmDecidesTrigger: z.vlm_decides_trigger ?? undefined,
-          depthEnabled: z.depth_enabled ?? undefined,
-          depthMargin: z.depth_margin ?? undefined,
-          actionIds: z.action_ids ?? undefined,
-        }))
+      ? rawZones.map((z: any) => parseZone(z, imgW, imgH))
       : []
 
   return {
@@ -50,7 +74,7 @@ async function fromApiResponse(json: any): Promise<Scene> {
     cameraPort: json['camera_port']?.toString() ?? '',
     cameraUsername: json['camera_username'] ?? undefined,
     cameraPassword: json['camera_password'] ?? undefined,
-    rects,
+    zones,
     scenePrompt: json['scene_prompt'] ?? undefined,
     scenePromptInterval: json['scene_prompt_interval'] ?? undefined,
     scenePromptActionIds: json['scene_prompt_action_ids'] ?? undefined,
@@ -80,22 +104,32 @@ async function toApiRequest(scene: Scene): Promise<Record<string, unknown>> {
 
   const redZones =
     w > 0 && h > 0
-      ? scene.rects.map((r) => {
-          const x1 = Math.min(r.x1, r.x2)
-          const y1 = Math.min(r.y1, r.y2)
-          const x2 = Math.max(r.x1, r.x2)
-          const y2 = Math.max(r.y1, r.y2)
+      ? scene.zones.map((zone) => {
+          const pixelPoints = zone.points.map((p) => [
+            Math.round(p.x * w),
+            Math.round(p.y * h),
+          ])
+
+          // Keep legacy rectangle fields for downstream consumers that still expect them
+          const xs = zone.points.map((p) => p.x)
+          const ys = zone.points.map((p) => p.y)
+          const nx1 = xs.length ? Math.min(...xs) : 0
+          const ny1 = ys.length ? Math.min(...ys) : 0
+          const nx2 = xs.length ? Math.max(...xs) : 0
+          const ny2 = ys.length ? Math.max(...ys) : 0
+
           return {
-            x: Math.round(x1 * w),
-            y: Math.round(y1 * h),
-            width: Math.round((x2 - x1) * w),
-            height: Math.round((y2 - y1) * h),
-            forbidden_classes: r.classes,
-            vlm_prompt: r.prompt?.trim() || null,
-            vlm_decides_trigger: r.vlmDecidesTrigger ?? null,
-            depth_enabled: r.depthEnabled ?? null,
-            depth_margin: r.depthMargin ?? null,
-            action_ids: r.actionIds?.length ? r.actionIds : null,
+            points: pixelPoints,
+            x: Math.round(nx1 * w),
+            y: Math.round(ny1 * h),
+            width: Math.round((nx2 - nx1) * w),
+            height: Math.round((ny2 - ny1) * h),
+            forbidden_classes: zone.classes,
+            vlm_prompt: zone.prompt?.trim() || null,
+            vlm_decides_trigger: zone.vlmDecidesTrigger ?? null,
+            depth_enabled: zone.depthEnabled ?? null,
+            depth_margin: zone.depthMargin ?? null,
+            action_ids: zone.actionIds?.length ? zone.actionIds : null,
           }
         })
       : []

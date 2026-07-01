@@ -102,7 +102,7 @@ export default function HomePage({ navigate }: Props) {
                       {scene.name || `${scene.cameraHost}:${scene.cameraPort}`}
                     </p>
                     <p className="text-sm text-gray-500">
-                      {scene.cameraHost}:{scene.cameraPort} · {scene.rects.length} zone{scene.rects.length !== 1 ? 's' : ''}
+                       {scene.cameraHost}:{scene.cameraPort} · {(scene.zones ?? scene.rects ?? []).length} zone{(scene.zones ?? scene.rects ?? []).length !== 1 ? 's' : ''}
                     </p>
                   </div>
                   <div className="flex gap-1">

@@ -1,11 +1,60 @@
 import { useRef, useEffect, useState, useCallback } from 'react'
-import type { NormRect, EntityClass, CatyoloAction } from '../types'
+import type { NormZone, Point, EntityClass, CatyoloAction } from '../types'
 
 const ENTITY_LABELS: Record<EntityClass, string> = {
   person: 'Person',
   cat: 'Cat',
 }
 const ALL_CLASSES: EntityClass[] = ['person', 'cat']
+
+function pointInPolygon(p: Point, poly: Point[]): boolean {
+  if (poly.length < 3) return false
+  let inside = false
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i].x
+    const yi = poly[i].y
+    const xj = poly[j].x
+    const yj = poly[j].y
+    const intersect =
+      (yi > p.y) !== (yj > p.y) &&
+      p.x < ((xj - xi) * (p.y - yi)) / (yj - yi) + xi
+    if (intersect) inside = !inside
+  }
+  return inside
+}
+
+function distSq(a: Point, b: Point): number {
+  const dx = a.x - b.x
+  const dy = a.y - b.y
+  return dx * dx + dy * dy
+}
+
+function projectOnSegment(
+  p: Point,
+  a: Point,
+  b: Point,
+): { t: number; point: Point; distSq: number } {
+  const abx = b.x - a.x
+  const aby = b.y - a.y
+  const apx = p.x - a.x
+  const apy = p.y - a.y
+  const abLenSq = abx * abx + aby * aby
+  if (abLenSq === 0) return { t: 0, point: a, distSq: distSq(p, a) }
+  let t = (apx * abx + apy * aby) / abLenSq
+  t = Math.max(0, Math.min(1, t))
+  const point = { x: a.x + t * abx, y: a.y + t * aby }
+  return { t, point, distSq: distSq(p, point) }
+}
+
+function polygonCentroid(poly: Point[]): Point {
+  let cx = 0
+  let cy = 0
+  for (const p of poly) {
+    cx += p.x
+    cy += p.y
+  }
+  return { x: cx / poly.length, y: cy / poly.length }
+}
 
 interface ClassPickerProps {
   initial: EntityClass[]
@@ -16,11 +65,29 @@ interface ClassPickerProps {
   initialActionIds: string[]
   availableActions: CatyoloAction[]
   isNew: boolean
-  onConfirm: (classes: EntityClass[], prompt: string, vlmDecidesTrigger: boolean, depthEnabled: boolean, depthMargin: number, actionIds: string[]) => void
+  onConfirm: (
+    classes: EntityClass[],
+    prompt: string,
+    vlmDecidesTrigger: boolean,
+    depthEnabled: boolean,
+    depthMargin: number,
+    actionIds: string[],
+  ) => void
   onCancel: () => void
 }
 
-function ClassPicker({ initial, initialPrompt, initialVlmDecidesTrigger, initialDepthEnabled, initialDepthMargin, initialActionIds, availableActions, isNew, onConfirm, onCancel }: ClassPickerProps) {
+function ClassPicker({
+  initial,
+  initialPrompt,
+  initialVlmDecidesTrigger,
+  initialDepthEnabled,
+  initialDepthMargin,
+  initialActionIds,
+  availableActions,
+  isNew,
+  onConfirm,
+  onCancel,
+}: ClassPickerProps) {
   const [selected, setSelected] = useState<Set<EntityClass>>(new Set(initial))
   const [prompt, setPrompt] = useState(initialPrompt)
   const [vlmDecidesTrigger, setVlmDecidesTrigger] = useState(initialVlmDecidesTrigger)
@@ -77,7 +144,7 @@ function ClassPicker({ initial, initialPrompt, initialVlmDecidesTrigger, initial
             rows={2}
           />
           <p className="text-xs text-gray-500 mt-1">
-            Asked when a restricted entity enters this zone. Use {`{class}`} as placeholder for the detected entity.
+            Asked when a restricted entity enters this zone. Use {'{class}'} as placeholder for the detected entity.
           </p>
           <label className="flex items-center gap-3 cursor-pointer mt-3">
             <input
@@ -153,7 +220,16 @@ function ClassPicker({ initial, initialPrompt, initialVlmDecidesTrigger, initial
             Cancel
           </button>
           <button
-            onClick={() => onConfirm(Array.from(selected), prompt, vlmDecidesTrigger, depthEnabled, depthMargin, Array.from(actionSel))}
+            onClick={() =>
+              onConfirm(
+                Array.from(selected),
+                prompt,
+                vlmDecidesTrigger,
+                depthEnabled,
+                depthMargin,
+                Array.from(actionSel),
+              )
+            }
             className="flex-1 bg-blue-600 text-white rounded-lg py-2 hover:bg-blue-700"
           >
             Apply
@@ -169,8 +245,7 @@ function ClassPicker({ initial, initialPrompt, initialVlmDecidesTrigger, initial
 interface Pending {
   type: 'new' | 'edit'
   index?: number
-  a: { x: number; y: number }
-  b: { x: number; y: number }
+  points?: Point[]
   initial: EntityClass[]
   initialPrompt: string
   initialVlmDecidesTrigger: boolean
@@ -183,43 +258,351 @@ interface Props {
   imageBase64: string
   imageWidth: number
   imageHeight: number
-  rects: NormRect[]
-  onChange: (rects: NormRect[]) => void
+  zones: NormZone[]
+  onChange: (zones: NormZone[]) => void
   availableActions: CatyoloAction[]
 }
 
-function computeImageRect(canvasW: number, canvasH: number, imgW: number, imgH: number) {
-  const scale = Math.min(canvasW / imgW, canvasH / imgH)
-  const rw = imgW * scale
+function computeImageRect(
+  canvasW: number,
+  canvasH: number,
+  imgW: number,
+  imgH: number,
+) {
+  if (imgW === 0 || imgH === 0 || canvasW === 0) {
+    return { left: 0, top: 0, width: 0, height: 0 }
+  }
+  const scale = canvasW / imgW
+  const rw = canvasW
   const rh = imgH * scale
   return {
-    left: (canvasW - rw) / 2,
+    left: 0,
     top: (canvasH - rh) / 2,
     width: rw,
     height: rh,
   }
 }
 
-export default function ZoneCanvas({ imageBase64, imageWidth, imageHeight, rects, onChange, availableActions }: Props) {
+export default function ZoneCanvas({
+  imageBase64,
+  imageWidth,
+  imageHeight,
+  zones,
+  onChange,
+  availableActions,
+}: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const [canvasSize, setCanvasSize] = useState({ w: 0, h: 0 })
-  const [dragStart, setDragStart] = useState<{ x: number; y: number } | null>(null)
-  const [dragEnd, setDragEnd] = useState<{ x: number; y: number } | null>(null)
+  const [draft, setDraft] = useState<Point[] | null>(null)
+  const [hover, setHover] = useState<Point | null>(null)
+  const [selectedVertex, setSelectedVertex] = useState<{
+    zoneIndex: number
+    pointIndex: number
+  } | null>(null)
+  const [dragVertex, setDragVertex] = useState<{
+    zoneIndex: number
+    pointIndex: number
+  } | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
-  const [redoStack, setRedoStack] = useState<NormRect[][]>([])
+  const [redoStack, setRedoStack] = useState<NormZone[][]>([])
 
   // Observe container size
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
-    const ro = new ResizeObserver((entries) => {
-      const e = entries[0]
-      setCanvasSize({ w: e.contentRect.width, h: e.contentRect.height })
-    })
+    const update = (entries?: ResizeObserverEntry[]) => {
+      const e = entries ? entries[0] : undefined
+      setCanvasSize({
+        w: e ? e.contentRect.width : el.clientWidth,
+        h: e ? e.contentRect.height : el.clientHeight,
+      })
+    }
+    update()
+    const ro = new ResizeObserver(update)
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
+
+  function toNorm(clientX: number, clientY: number): Point {
+    const canvas = canvasRef.current!
+    const rect = canvas.getBoundingClientRect()
+    const x = clientX - rect.left
+    const y = clientY - rect.top
+    const ir = computeImageRect(canvasSize.w, canvasSize.h, imageWidth, imageHeight)
+    if (ir.width <= 0 || ir.height <= 0) {
+      return { x: 0, y: 0 }
+    }
+    return {
+      x: Math.max(0, Math.min(1, (x - ir.left) / ir.width)),
+      y: Math.max(0, Math.min(1, (y - ir.top) / ir.height)),
+    }
+  }
+
+  function hitThreshold(): number {
+    const ir = computeImageRect(canvasSize.w, canvasSize.h, imageWidth, imageHeight)
+    const minDim = Math.min(ir.width, ir.height)
+    return minDim > 0 ? 8 / minDim : 0.02
+  }
+
+  function findVertexAt(p: Point): { zoneIndex: number; pointIndex: number } | null {
+    const threshold = hitThreshold()
+    const thresholdSq = threshold * threshold
+    for (let zi = zones.length - 1; zi >= 0; zi--) {
+      const zone = zones[zi]
+      for (let pi = 0; pi < zone.points.length; pi++) {
+        if (distSq(p, zone.points[pi]) <= thresholdSq) {
+          return { zoneIndex: zi, pointIndex: pi }
+        }
+      }
+    }
+    return null
+  }
+
+  function findEdgeAt(
+    p: Point,
+  ): { zoneIndex: number; segmentIndex: number; point: Point } | null {
+    const threshold = hitThreshold()
+    const thresholdSq = threshold * threshold
+    for (let zi = zones.length - 1; zi >= 0; zi--) {
+      const zone = zones[zi]
+      if (zone.points.length < 2) continue
+      for (let si = 0; si < zone.points.length; si++) {
+        const a = zone.points[si]
+        const b = zone.points[(si + 1) % zone.points.length]
+        const proj = projectOnSegment(p, a, b)
+        if (proj.distSq <= thresholdSq) {
+          return { zoneIndex: zi, segmentIndex: si, point: proj.point }
+        }
+      }
+    }
+    return null
+  }
+
+  function findZoneAt(p: Point): number {
+    for (let zi = zones.length - 1; zi >= 0; zi--) {
+      if (pointInPolygon(p, zones[zi].points)) return zi
+    }
+    return -1
+  }
+
+  const onPointerDown = useCallback(
+    (e: React.PointerEvent) => {
+      e.preventDefault()
+      const canvas = canvasRef.current
+      if (!canvas) return
+      try {
+        canvas.setPointerCapture(e.pointerId)
+      } catch {
+        // ignore
+      }
+      const p = toNorm(e.clientX, e.clientY)
+      setHover(p)
+      setRedoStack([])
+
+      if (draft) {
+        setDraft([...draft, p])
+        return
+      }
+
+      const vertex = findVertexAt(p)
+      if (vertex) {
+        setSelectedVertex(vertex)
+        setDragVertex(vertex)
+        return
+      }
+
+      const edge = findEdgeAt(p)
+      if (edge) {
+        const updated = [...zones]
+        const zone = { ...updated[edge.zoneIndex] }
+        const pts = [...zone.points]
+        pts.splice(edge.segmentIndex + 1, 0, edge.point)
+        zone.points = pts
+        updated[edge.zoneIndex] = zone
+        onChange(updated)
+        const newVertex = { zoneIndex: edge.zoneIndex, pointIndex: edge.segmentIndex + 1 }
+        setSelectedVertex(newVertex)
+        setDragVertex(newVertex)
+        return
+      }
+
+      const zoneIdx = findZoneAt(p)
+      if (zoneIdx >= 0) {
+        setPending({
+          type: 'edit',
+          index: zoneIdx,
+          initial: [...zones[zoneIdx].classes],
+          initialPrompt: zones[zoneIdx].prompt ?? '',
+          initialVlmDecidesTrigger: zones[zoneIdx].vlmDecidesTrigger ?? false,
+          initialDepthEnabled: zones[zoneIdx].depthEnabled ?? false,
+          initialDepthMargin: zones[zoneIdx].depthMargin ?? 0.2,
+          initialActionIds: zones[zoneIdx].actionIds ?? [],
+        })
+        return
+      }
+
+      // Start new draft
+      setDraft([p])
+      setSelectedVertex(null)
+    },
+    [draft, zones, canvasSize, imageWidth, imageHeight],
+  )
+
+  const onPointerMove = useCallback(
+    (e: React.PointerEvent) => {
+      e.preventDefault()
+      const p = toNorm(e.clientX, e.clientY)
+      setHover(p)
+      if (dragVertex) {
+        const updated = [...zones]
+        const zone = { ...updated[dragVertex.zoneIndex] }
+        const pts = [...zone.points]
+        pts[dragVertex.pointIndex] = {
+          x: Math.max(0, Math.min(1, p.x)),
+          y: Math.max(0, Math.min(1, p.y)),
+        }
+        zone.points = pts
+        updated[dragVertex.zoneIndex] = zone
+        onChange(updated)
+      }
+    },
+    [dragVertex, zones, canvasSize, imageWidth, imageHeight],
+  )
+
+  const onPointerUp = useCallback(
+    (e: React.PointerEvent) => {
+      const canvas = canvasRef.current
+      if (canvas) {
+        try {
+          canvas.releasePointerCapture(e.pointerId)
+        } catch {
+          // ignore
+        }
+      }
+      setDragVertex(null)
+    },
+    [],
+  )
+
+  const onContextMenu = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault()
+      const p = toNorm(e.clientX, e.clientY)
+      const vertex = findVertexAt(p)
+      if (!vertex) return
+      const zone = zones[vertex.zoneIndex]
+      if (zone.points.length <= 3) {
+        // Delete the whole zone if we cannot keep a valid polygon
+        const updated = zones.filter((_, i) => i !== vertex.zoneIndex)
+        onChange(updated)
+      } else {
+        const updated = [...zones]
+        const newZone = { ...updated[vertex.zoneIndex] }
+        newZone.points = newZone.points.filter((_, i) => i !== vertex.pointIndex)
+        updated[vertex.zoneIndex] = newZone
+        onChange(updated)
+      }
+      setSelectedVertex(null)
+    },
+    [zones, canvasSize, imageWidth, imageHeight],
+  )
+
+  function finishDraft() {
+    if (!draft || draft.length < 3) return
+    setPending({
+      type: 'new',
+      points: draft,
+      initial: [],
+      initialPrompt: '',
+      initialVlmDecidesTrigger: false,
+      initialDepthEnabled: false,
+      initialDepthMargin: 0.2,
+      initialActionIds: [],
+    })
+    setDraft(null)
+  }
+
+  function cancelDraft() {
+    setDraft(null)
+    setSelectedVertex(null)
+  }
+
+  function deleteSelectedVertex() {
+    if (!selectedVertex) return
+    const zone = zones[selectedVertex.zoneIndex]
+    if (zone.points.length <= 3) {
+      const updated = zones.filter((_, i) => i !== selectedVertex.zoneIndex)
+      onChange(updated)
+    } else {
+      const updated = [...zones]
+      const newZone = { ...updated[selectedVertex.zoneIndex] }
+      newZone.points = newZone.points.filter((_, i) => i !== selectedVertex.pointIndex)
+      updated[selectedVertex.zoneIndex] = newZone
+      onChange(updated)
+    }
+    setSelectedVertex(null)
+  }
+
+  function handleClassConfirm(
+    classes: EntityClass[],
+    prompt: string,
+    vlmDecidesTrigger: boolean,
+    depthEnabled: boolean,
+    depthMargin: number,
+    actionIds: string[],
+  ) {
+    if (!pending) return
+    const trimmedPrompt = prompt.trim() || undefined
+    const vlmTrigger = trimmedPrompt ? vlmDecidesTrigger : undefined
+    const dz = depthEnabled ? { depthEnabled, depthMargin } : {}
+    const actIds = actionIds.length ? { actionIds } : {}
+    if (pending.type === 'new' && pending.points) {
+      const newZone: NormZone = {
+        points: pending.points,
+        classes,
+        prompt: trimmedPrompt,
+        vlmDecidesTrigger: vlmTrigger,
+        ...dz,
+        ...actIds,
+      }
+      onChange([...zones, newZone])
+      setRedoStack([])
+    } else if (pending.type === 'edit' && pending.index !== undefined) {
+      const updated = [...zones]
+      updated[pending.index] = {
+        ...updated[pending.index],
+        classes,
+        prompt: trimmedPrompt,
+        vlmDecidesTrigger: vlmTrigger,
+        ...dz,
+        ...actIds,
+      }
+      onChange(updated)
+    }
+    setPending(null)
+  }
+
+  function undo() {
+    if (draft) {
+      if (draft.length <= 1) {
+        setDraft(null)
+      } else {
+        setDraft(draft.slice(0, -1))
+      }
+      return
+    }
+    if (zones.length === 0) return
+    setRedoStack((s) => [...s, zones])
+    onChange(zones.slice(0, -1))
+  }
+
+  function redo() {
+    if (redoStack.length === 0) return
+    const last = redoStack[redoStack.length - 1]
+    setRedoStack((s) => s.slice(0, -1))
+    onChange(last)
+  }
 
   // Draw
   useEffect(() => {
@@ -230,211 +613,154 @@ export default function ZoneCanvas({ imageBase64, imageWidth, imageHeight, rects
 
     const ir = computeImageRect(canvasSize.w, canvasSize.h, imageWidth, imageHeight)
 
-    function drawRect(x1: number, y1: number, x2: number, y2: number, label?: string) {
-      const rx = ir.left + Math.min(x1, x2) * ir.width
-      const ry = ir.top + Math.min(y1, y2) * ir.height
-      const rw = Math.abs(x2 - x1) * ir.width
-      const rh = Math.abs(y2 - y1) * ir.height
+    function toScreen(p: Point): { x: number; y: number } {
+      return { x: ir.left + p.x * ir.width, y: ir.top + p.y * ir.height }
+    }
 
-      ctx.fillStyle = 'rgba(220,38,38,0.14)'
-      ctx.fillRect(rx, ry, rw, rh)
+    function drawPolygon(poly: Point[], label?: string, isSelected?: boolean) {
+      if (poly.length < 3) return
+      ctx.beginPath()
+      const start = toScreen(poly[0])
+      ctx.moveTo(start.x, start.y)
+      for (let i = 1; i < poly.length; i++) {
+        const pt = toScreen(poly[i])
+        ctx.lineTo(pt.x, pt.y)
+      }
+      ctx.closePath()
+      ctx.fillStyle = isSelected ? 'rgba(220,38,38,0.22)' : 'rgba(220,38,38,0.14)'
+      ctx.fill()
       ctx.strokeStyle = 'rgba(220,38,38,0.9)'
       ctx.lineWidth = 2
-      ctx.strokeRect(rx, ry, rw, rh)
+      ctx.stroke()
 
       if (label) {
+        const c = polygonCentroid(poly)
+        const sc = toScreen(c)
         ctx.font = 'bold 11px sans-serif'
         const tw = ctx.measureText(label).width
         ctx.fillStyle = 'rgba(0,0,0,0.65)'
         ctx.beginPath()
-        ctx.roundRect(rx + 3, ry + 3, tw + 8, 18, 3)
+        ctx.roundRect(sc.x - tw / 2 - 4, sc.y - 9, tw + 8, 18, 3)
         ctx.fill()
         ctx.fillStyle = '#fff'
-        ctx.fillText(label, rx + 7, ry + 15)
+        ctx.fillText(label, sc.x - tw / 2, sc.y + 4)
       }
     }
 
-    for (const r of rects) {
-      const label = r.classes.map((c) => ENTITY_LABELS[c]).join(' · ')
-      drawRect(r.x1, r.y1, r.x2, r.y2, label || undefined)
+    function drawVertex(p: Point, isSelected?: boolean) {
+      const s = toScreen(p)
+      ctx.beginPath()
+      ctx.arc(s.x, s.y, isSelected ? 5 : 4, 0, Math.PI * 2)
+      ctx.fillStyle = isSelected ? '#fff' : 'rgba(220,38,38,0.9)'
+      ctx.fill()
+      ctx.strokeStyle = isSelected ? 'rgba(220,38,38,0.9)' : '#fff'
+      ctx.lineWidth = 1.5
+      ctx.stroke()
     }
 
-    if (dragStart && dragEnd) {
-      drawRect(dragStart.x, dragStart.y, dragEnd.x, dragEnd.y)
-    }
-  }, [canvasSize, rects, dragStart, dragEnd, imageWidth, imageHeight])
-
-  function toNorm(clientX: number, clientY: number) {
-    const canvas = canvasRef.current!
-    const rect = canvas.getBoundingClientRect()
-    const x = clientX - rect.left
-    const y = clientY - rect.top
-    const ir = computeImageRect(canvasSize.w, canvasSize.h, imageWidth, imageHeight)
-    return {
-      x: Math.max(0, Math.min(1, (x - ir.left) / ir.width)),
-      y: Math.max(0, Math.min(1, (y - ir.top) / ir.height)),
-    }
-  }
-
-  function findRectAt(nx: number, ny: number): number {
-    const ir = computeImageRect(canvasSize.w, canvasSize.h, imageWidth, imageHeight)
-    const px = ir.left + nx * ir.width
-    const py = ir.top + ny * ir.height
-    for (let i = rects.length - 1; i >= 0; i--) {
-      const r = rects[i]
-      const rx = ir.left + Math.min(r.x1, r.x2) * ir.width
-      const ry = ir.top + Math.min(r.y1, r.y2) * ir.height
-      const rw = Math.abs(r.x2 - r.x1) * ir.width
-      const rh = Math.abs(r.y2 - r.y1) * ir.height
-      if (px >= rx && px <= rx + rw && py >= ry && py <= ry + rh) return i
-    }
-    return -1
-  }
-
-  const onMouseDown = useCallback((e: React.MouseEvent) => {
-    const n = toNorm(e.clientX, e.clientY)
-    setRedoStack([])
-    setDragStart(n)
-    setDragEnd(n)
-  }, [canvasSize, imageWidth, imageHeight])
-
-  const onMouseMove = useCallback((e: React.MouseEvent) => {
-    if (!dragStart) return
-    setDragEnd(toNorm(e.clientX, e.clientY))
-  }, [dragStart, canvasSize, imageWidth, imageHeight])
-
-  const onMouseUp = useCallback((e: React.MouseEvent) => {
-    if (!dragStart) return
-    const end = toNorm(e.clientX, e.clientY)
-    setDragStart(null)
-    setDragEnd(null)
-
-    const ir = computeImageRect(canvasSize.w, canvasSize.h, imageWidth, imageHeight)
-    const dx = (end.x - dragStart.x) * ir.width
-    const dy = (end.y - dragStart.y) * ir.height
-    const dist = Math.sqrt(dx * dx + dy * dy)
-
-    if (dist < 10) {
-      const idx = findRectAt(end.x, end.y)
-      if (idx >= 0) {
-        setPending({
-          type: 'edit',
-          index: idx,
-          a: { x: rects[idx].x1, y: rects[idx].y1 },
-          b: { x: rects[idx].x2, y: rects[idx].y2 },
-          initial: [...rects[idx].classes],
-          initialPrompt: rects[idx].prompt ?? '',
-          initialVlmDecidesTrigger: rects[idx].vlmDecidesTrigger ?? false,
-          initialDepthEnabled: rects[idx].depthEnabled ?? false,
-          initialDepthMargin: rects[idx].depthMargin ?? 0.20,
-          initialActionIds: rects[idx].actionIds ?? [],
-        })
+    for (let i = 0; i < zones.length; i++) {
+      const label = zones[i].classes.map((c) => ENTITY_LABELS[c]).join(' · ')
+      drawPolygon(zones[i].points, label || undefined, selectedVertex?.zoneIndex === i)
+      for (let j = 0; j < zones[i].points.length; j++) {
+        const isSel =
+          selectedVertex?.zoneIndex === i && selectedVertex?.pointIndex === j
+        drawVertex(zones[i].points[j], isSel)
       }
-    } else {
-      setPending({ type: 'new', a: dragStart, b: end, initial: [], initialPrompt: '', initialVlmDecidesTrigger: false, initialDepthEnabled: false, initialDepthMargin: 0.20, initialActionIds: [] })
     }
-  }, [dragStart, canvasSize, imageWidth, imageHeight, rects])
 
-  // Touch equivalents
-  function touchPos(e: React.TouchEvent) {
-    return toNorm(e.touches[0].clientX, e.touches[0].clientY)
-  }
-
-  const onTouchStart = useCallback((e: React.TouchEvent) => {
-    const n = touchPos(e)
-    setRedoStack([])
-    setDragStart(n)
-    setDragEnd(n)
-  }, [canvasSize, imageWidth, imageHeight])
-
-  const onTouchMove = useCallback((e: React.TouchEvent) => {
-    e.preventDefault()
-    if (!dragStart) return
-    setDragEnd(touchPos(e))
-  }, [dragStart, canvasSize, imageWidth, imageHeight])
-
-  const onTouchEnd = useCallback((e: React.TouchEvent) => {
-    if (!dragStart || !dragEnd) return
-    const ir = computeImageRect(canvasSize.w, canvasSize.h, imageWidth, imageHeight)
-    const dx = (dragEnd.x - dragStart.x) * ir.width
-    const dy = (dragEnd.y - dragStart.y) * ir.height
-    const dist = Math.sqrt(dx * dx + dy * dy)
-    const end = { ...dragEnd }
-    setDragStart(null)
-    setDragEnd(null)
-    e.preventDefault()
-
-    if (dist < 10) {
-      const idx = findRectAt(end.x, end.y)
-      if (idx >= 0) {
-        setPending({
-          type: 'edit',
-          index: idx,
-          a: { x: rects[idx].x1, y: rects[idx].y1 },
-          b: { x: rects[idx].x2, y: rects[idx].y2 },
-          initial: [...rects[idx].classes],
-          initialPrompt: rects[idx].prompt ?? '',
-          initialVlmDecidesTrigger: rects[idx].vlmDecidesTrigger ?? false,
-          initialDepthEnabled: rects[idx].depthEnabled ?? false,
-          initialDepthMargin: rects[idx].depthMargin ?? 0.20,
-          initialActionIds: rects[idx].actionIds ?? [],
-        })
+    if (draft && draft.length > 0) {
+      ctx.beginPath()
+      const start = toScreen(draft[0])
+      ctx.moveTo(start.x, start.y)
+      for (let i = 1; i < draft.length; i++) {
+        const pt = toScreen(draft[i])
+        ctx.lineTo(pt.x, pt.y)
       }
-    } else {
-      setPending({ type: 'new', a: dragStart, b: end, initial: [], initialPrompt: '', initialVlmDecidesTrigger: false, initialDepthEnabled: false, initialDepthMargin: 0.20, initialActionIds: [] })
+      ctx.strokeStyle = 'rgba(220,38,38,0.9)'
+      ctx.lineWidth = 2
+      ctx.setLineDash([6, 4])
+      ctx.stroke()
+      ctx.setLineDash([])
+
+      if (hover) {
+        const last = toScreen(draft[draft.length - 1])
+        const h = toScreen(hover)
+        ctx.beginPath()
+        ctx.moveTo(last.x, last.y)
+        ctx.lineTo(h.x, h.y)
+        ctx.strokeStyle = 'rgba(220,38,38,0.6)'
+        ctx.lineWidth = 1
+        ctx.setLineDash([4, 4])
+        ctx.stroke()
+        ctx.setLineDash([])
+      }
+
+      for (const p of draft) drawVertex(p)
     }
-  }, [dragStart, dragEnd, canvasSize, imageWidth, imageHeight, rects])
-
-  function handleClassConfirm(classes: EntityClass[], prompt: string, vlmDecidesTrigger: boolean, depthEnabled: boolean, depthMargin: number, actionIds: string[]) {
-    if (!pending) return
-    const trimmedPrompt = prompt.trim() || undefined
-    const vlmTrigger = trimmedPrompt ? vlmDecidesTrigger : undefined
-    const dz = depthEnabled ? { depthEnabled, depthMargin } : {}
-    const actIds = actionIds.length ? { actionIds } : {}
-    if (pending.type === 'new') {
-      const newRect: NormRect = { x1: pending.a.x, y1: pending.a.y, x2: pending.b.x, y2: pending.b.y, classes, prompt: trimmedPrompt, vlmDecidesTrigger: vlmTrigger, ...dz, ...actIds }
-      onChange([...rects, newRect])
-      setRedoStack([])
-    } else if (pending.type === 'edit' && pending.index !== undefined) {
-      const updated = [...rects]
-      updated[pending.index] = { ...updated[pending.index], classes, prompt: trimmedPrompt, vlmDecidesTrigger: vlmTrigger, ...dz, ...actIds }
-      onChange(updated)
-    }
-    setPending(null)
-  }
-
-  function undo() {
-    if (rects.length === 0) return
-    setRedoStack((s) => [...s, rects])
-    onChange(rects.slice(0, -1))
-  }
-
-  function redo() {
-    if (redoStack.length === 0) return
-    const last = redoStack[redoStack.length - 1]
-    setRedoStack((s) => s.slice(0, -1))
-    onChange(last)
-  }
+  }, [canvasSize, zones, draft, hover, selectedVertex, imageWidth, imageHeight])
 
   return (
-    <div className="flex flex-col flex-1 min-h-0">
-      <div className="flex gap-2 px-2 pb-1">
-        <button onClick={undo} disabled={rects.length === 0} className="text-sm px-2 py-1 border rounded disabled:opacity-40 hover:bg-gray-50">
+    <div className="flex flex-col">
+      <div className="flex flex-wrap gap-2 px-2 pb-1 items-center">
+        <button
+          onClick={undo}
+          disabled={!draft && zones.length === 0}
+          className="text-sm px-2 py-1 border rounded disabled:opacity-40 hover:bg-gray-50"
+        >
           ↩ Undo
         </button>
-        <button onClick={redo} disabled={redoStack.length === 0} className="text-sm px-2 py-1 border rounded disabled:opacity-40 hover:bg-gray-50">
+        <button
+          onClick={redo}
+          disabled={redoStack.length === 0}
+          className="text-sm px-2 py-1 border rounded disabled:opacity-40 hover:bg-gray-50"
+        >
           ↪ Redo
         </button>
-        <span className="text-xs text-gray-400 self-center ml-2">
-          Draw a rectangle to create a zone · tap a zone to edit
-        </span>
+        {draft ? (
+          <>
+            <button
+              onClick={finishDraft}
+              disabled={draft.length < 3}
+              className="text-sm px-2 py-1 bg-blue-600 text-white rounded disabled:opacity-40 hover:bg-blue-700"
+            >
+              Done
+            </button>
+            <button
+              onClick={cancelDraft}
+              className="text-sm px-2 py-1 border rounded hover:bg-gray-50"
+            >
+              Cancel
+            </button>
+            <span className="text-xs text-gray-400">
+              Click to add points · {draft.length} point{draft.length === 1 ? '' : 's'} · Done to finish
+            </span>
+          </>
+        ) : (
+          <>
+            {selectedVertex && (
+              <button
+                onClick={deleteSelectedVertex}
+                className="text-sm px-2 py-1 border border-red-300 text-red-600 rounded hover:bg-red-50"
+              >
+                Delete point
+              </button>
+            )}
+            <span className="text-xs text-gray-400">
+              Click empty to draw · drag points · click edge to add point · right-click point to delete · tap zone to edit
+            </span>
+          </>
+        )}
       </div>
 
-      <div ref={containerRef} className="relative flex-1 overflow-hidden rounded-lg bg-black">
+      <div ref={containerRef} className="relative w-full rounded-lg bg-black">
         <img
           src={`data:image/jpeg;base64,${imageBase64}`}
           alt="Camera frame"
-          className="absolute inset-0 w-full h-full object-contain select-none"
+          className="w-full h-auto object-contain select-none"
+          style={{
+            aspectRatio:
+              imageWidth && imageHeight ? `${imageWidth} / ${imageHeight}` : undefined,
+          }}
           draggable={false}
         />
         <canvas
@@ -442,12 +768,11 @@ export default function ZoneCanvas({ imageBase64, imageWidth, imageHeight, rects
           width={canvasSize.w}
           height={canvasSize.h}
           className="absolute inset-0 cursor-crosshair"
-          onMouseDown={onMouseDown}
-          onMouseMove={onMouseMove}
-          onMouseUp={onMouseUp}
-          onTouchStart={onTouchStart}
-          onTouchMove={onTouchMove}
-          onTouchEnd={onTouchEnd}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          onContextMenu={onContextMenu}
           style={{ touchAction: 'none' }}
         />
       </div>
