@@ -10,18 +10,20 @@ const ALL_CLASSES: EntityClass[] = ['person', 'cat']
 interface ClassPickerProps {
   initial: EntityClass[]
   initialPrompt: string
+  initialVlmDecidesTrigger: boolean
   initialDepthEnabled: boolean
   initialDepthMargin: number
   initialActionIds: string[]
   availableActions: CatyoloAction[]
   isNew: boolean
-  onConfirm: (classes: EntityClass[], prompt: string, depthEnabled: boolean, depthMargin: number, actionIds: string[]) => void
+  onConfirm: (classes: EntityClass[], prompt: string, vlmDecidesTrigger: boolean, depthEnabled: boolean, depthMargin: number, actionIds: string[]) => void
   onCancel: () => void
 }
 
-function ClassPicker({ initial, initialPrompt, initialDepthEnabled, initialDepthMargin, initialActionIds, availableActions, isNew, onConfirm, onCancel }: ClassPickerProps) {
+function ClassPicker({ initial, initialPrompt, initialVlmDecidesTrigger, initialDepthEnabled, initialDepthMargin, initialActionIds, availableActions, isNew, onConfirm, onCancel }: ClassPickerProps) {
   const [selected, setSelected] = useState<Set<EntityClass>>(new Set(initial))
   const [prompt, setPrompt] = useState(initialPrompt)
+  const [vlmDecidesTrigger, setVlmDecidesTrigger] = useState(initialVlmDecidesTrigger)
   const [depthEnabled, setDepthEnabled] = useState(initialDepthEnabled)
   const [depthMargin, setDepthMargin] = useState(initialDepthMargin)
   const [actionSel, setActionSel] = useState<Set<string>>(new Set(initialActionIds))
@@ -76,6 +78,18 @@ function ClassPicker({ initial, initialPrompt, initialDepthEnabled, initialDepth
           />
           <p className="text-xs text-gray-500 mt-1">
             Asked when a restricted entity enters this zone. Use {`{class}`} as placeholder for the detected entity.
+          </p>
+          <label className="flex items-center gap-3 cursor-pointer mt-3">
+            <input
+              type="checkbox"
+              checked={vlmDecidesTrigger}
+              onChange={(e) => setVlmDecidesTrigger(e.target.checked)}
+              className="w-4 h-4 accent-blue-600"
+            />
+            <span className="text-sm">Only trigger when VLM answers Yes</span>
+          </label>
+          <p className="text-xs text-gray-500 mt-1">
+            When unchecked, the action runs regardless of the VLM answer; the prompt and answer are still included in metadata.
           </p>
         </div>
 
@@ -139,7 +153,7 @@ function ClassPicker({ initial, initialPrompt, initialDepthEnabled, initialDepth
             Cancel
           </button>
           <button
-            onClick={() => onConfirm(Array.from(selected), prompt, depthEnabled, depthMargin, Array.from(actionSel))}
+            onClick={() => onConfirm(Array.from(selected), prompt, vlmDecidesTrigger, depthEnabled, depthMargin, Array.from(actionSel))}
             className="flex-1 bg-blue-600 text-white rounded-lg py-2 hover:bg-blue-700"
           >
             Apply
@@ -159,6 +173,7 @@ interface Pending {
   b: { x: number; y: number }
   initial: EntityClass[]
   initialPrompt: string
+  initialVlmDecidesTrigger: boolean
   initialDepthEnabled: boolean
   initialDepthMargin: number
   initialActionIds: string[]
@@ -309,13 +324,14 @@ export default function ZoneCanvas({ imageBase64, imageWidth, imageHeight, rects
           b: { x: rects[idx].x2, y: rects[idx].y2 },
           initial: [...rects[idx].classes],
           initialPrompt: rects[idx].prompt ?? '',
+          initialVlmDecidesTrigger: rects[idx].vlmDecidesTrigger ?? false,
           initialDepthEnabled: rects[idx].depthEnabled ?? false,
           initialDepthMargin: rects[idx].depthMargin ?? 0.20,
           initialActionIds: rects[idx].actionIds ?? [],
         })
       }
     } else {
-      setPending({ type: 'new', a: dragStart, b: end, initial: [], initialPrompt: '', initialDepthEnabled: false, initialDepthMargin: 0.20, initialActionIds: [] })
+      setPending({ type: 'new', a: dragStart, b: end, initial: [], initialPrompt: '', initialVlmDecidesTrigger: false, initialDepthEnabled: false, initialDepthMargin: 0.20, initialActionIds: [] })
     }
   }, [dragStart, canvasSize, imageWidth, imageHeight, rects])
 
@@ -358,28 +374,30 @@ export default function ZoneCanvas({ imageBase64, imageWidth, imageHeight, rects
           b: { x: rects[idx].x2, y: rects[idx].y2 },
           initial: [...rects[idx].classes],
           initialPrompt: rects[idx].prompt ?? '',
+          initialVlmDecidesTrigger: rects[idx].vlmDecidesTrigger ?? false,
           initialDepthEnabled: rects[idx].depthEnabled ?? false,
           initialDepthMargin: rects[idx].depthMargin ?? 0.20,
           initialActionIds: rects[idx].actionIds ?? [],
         })
       }
     } else {
-      setPending({ type: 'new', a: dragStart, b: end, initial: [], initialPrompt: '', initialDepthEnabled: false, initialDepthMargin: 0.20, initialActionIds: [] })
+      setPending({ type: 'new', a: dragStart, b: end, initial: [], initialPrompt: '', initialVlmDecidesTrigger: false, initialDepthEnabled: false, initialDepthMargin: 0.20, initialActionIds: [] })
     }
   }, [dragStart, dragEnd, canvasSize, imageWidth, imageHeight, rects])
 
-  function handleClassConfirm(classes: EntityClass[], prompt: string, depthEnabled: boolean, depthMargin: number, actionIds: string[]) {
+  function handleClassConfirm(classes: EntityClass[], prompt: string, vlmDecidesTrigger: boolean, depthEnabled: boolean, depthMargin: number, actionIds: string[]) {
     if (!pending) return
     const trimmedPrompt = prompt.trim() || undefined
+    const vlmTrigger = trimmedPrompt ? vlmDecidesTrigger : undefined
     const dz = depthEnabled ? { depthEnabled, depthMargin } : {}
     const actIds = actionIds.length ? { actionIds } : {}
     if (pending.type === 'new') {
-      const newRect: NormRect = { x1: pending.a.x, y1: pending.a.y, x2: pending.b.x, y2: pending.b.y, classes, prompt: trimmedPrompt, ...dz, ...actIds }
+      const newRect: NormRect = { x1: pending.a.x, y1: pending.a.y, x2: pending.b.x, y2: pending.b.y, classes, prompt: trimmedPrompt, vlmDecidesTrigger: vlmTrigger, ...dz, ...actIds }
       onChange([...rects, newRect])
       setRedoStack([])
     } else if (pending.type === 'edit' && pending.index !== undefined) {
       const updated = [...rects]
-      updated[pending.index] = { ...updated[pending.index], classes, prompt: trimmedPrompt, ...dz, ...actIds }
+      updated[pending.index] = { ...updated[pending.index], classes, prompt: trimmedPrompt, vlmDecidesTrigger: vlmTrigger, ...dz, ...actIds }
       onChange(updated)
     }
     setPending(null)
@@ -438,6 +456,7 @@ export default function ZoneCanvas({ imageBase64, imageWidth, imageHeight, rects
         <ClassPicker
           initial={pending.initial}
           initialPrompt={pending.initialPrompt}
+          initialVlmDecidesTrigger={pending.initialVlmDecidesTrigger}
           initialDepthEnabled={pending.initialDepthEnabled}
           initialDepthMargin={pending.initialDepthMargin}
           initialActionIds={pending.initialActionIds}

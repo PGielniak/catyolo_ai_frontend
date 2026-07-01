@@ -40,7 +40,7 @@ local_ip = get_local_ip()
 # Runtime config read by the frontend on startup.
 # backendPort points at this proxy, NOT the raw backend port.
 config = {
-    'skipAuth': True,
+    'skipAuth': os.environ.get('SKIP_AUTH', 'false').lower() == 'true',
     'backendHost': local_ip,
     'backendPort': str(FRONTEND_PORT),
 }

@@ -305,35 +305,43 @@ function ActionDialog({ existing, onSave, onCancel }: DialogProps) {
                 />
               </Field>
               <Field label="Share *">
-                <input className="field" placeholder="catyolo" value={smbShare} onChange={(e) => setSmbShare(e.target.value)} />
+                <input className="field" placeholder="catyolo" value={smbShare} onChange={(e) => { setSmbShare(e.target.value); setSmbTestStatus(null) }} />
               </Field>
               <Field label="Folder (under share) *">
                 <input
                   className="field"
                   placeholder="events"
                   value={smbFolder}
-                  onChange={(e) => setSmbFolder(e.target.value)}
+                  onChange={(e) => { setSmbFolder(e.target.value); setSmbTestStatus(null) }}
                 />
                 <p className="text-xs text-gray-400 mt-1">Subfolders allowed (e.g. <code>events/cam1</code>). Leading/trailing slashes are trimmed.</p>
               </Field>
               <Field label="Username *">
-                <input className="field" value={smbUsername} onChange={(e) => setSmbUsername(e.target.value)} />
+                <input className="field" value={smbUsername} onChange={(e) => { setSmbUsername(e.target.value); setSmbTestStatus(null) }} />
               </Field>
               <Field label="Password *">
-                <SecretInput value={smbPassword} onChange={setSmbPassword} show={showSmbPass} onToggle={() => setShowSmbPass((v) => !v)} />
+                <SecretInput value={smbPassword} onChange={(v) => { setSmbPassword(v); setSmbTestStatus(null) }} show={showSmbPass} onToggle={() => setShowSmbPass((v) => !v)} />
               </Field>
               <Field label="Domain (optional)">
-                <input className="field" placeholder="WORKGROUP" value={smbDomain} onChange={(e) => setSmbDomain(e.target.value)} />
+                <input className="field" placeholder="WORKGROUP" value={smbDomain} onChange={(e) => { setSmbDomain(e.target.value); setSmbTestStatus(null) }} />
               </Field>
               <div className="flex items-center gap-2 pt-1">
                 <button
                   type="button"
-                  disabled={!smbHost.trim() || smbTesting}
+                  disabled={!smbHost.trim() || !smbShare.trim() || !smbFolder.trim() || !smbUsername.trim() || !smbPassword || smbTesting}
                   onClick={async () => {
                     setSmbTesting(true)
                     setSmbTestStatus(null)
                     try {
-                      const result = await actionService.testSmb(smbHost.trim(), parseInt(smbPort, 10) || 445)
+                      const result = await actionService.testSmb({
+                        host: smbHost.trim(),
+                        port: parseInt(smbPort, 10) || 445,
+                        share: smbShare.trim(),
+                        folder: smbFolder.trim().replace(/^\/+|\/+$/g, ''),
+                        username: smbUsername.trim(),
+                        password: smbPassword,
+                        domain: smbDomain.trim() || undefined,
+                      })
                       setSmbTestStatus(result)
                     } catch (e) {
                       setSmbTestStatus({ ok: false, message: e instanceof Error ? e.message : 'Network error' })

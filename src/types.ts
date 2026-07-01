@@ -9,6 +9,7 @@ export interface NormRect {
   y2: number
   classes: EntityClass[]
   prompt?: string
+  vlmDecidesTrigger?: boolean
   depthEnabled?: boolean
   depthMargin?: number
   actionIds?: string[]
@@ -25,6 +26,10 @@ export interface Scene {
   scenePrompt?: string
   scenePromptInterval?: number
   scenePromptActionIds?: string[]
+  globalDetectionEnabled?: boolean
+  globalDetectionClasses?: EntityClass[]
+  globalDetectionActionIds?: string[]
+  globalDetectionCooldownSeconds?: number
   imageBase64?: string
   imageWidth?: number
   imageHeight?: number
@@ -83,4 +88,5 @@ export type Page =
   | { name: 'home' }
   | { name: 'sceneConfig'; scene?: Scene }
   | { name: 'actions' }
+  | { name: 'depthTuning' }
   | { name: 'settings' }

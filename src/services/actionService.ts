@@ -86,10 +86,23 @@ export const actionService = {
     await api.delete(`/action/delete/${id}`)
   },
 
-  async testSmb(host: string, port: number): Promise<{ ok: boolean; message: string }> {
+  async testSmb(params: {
+    host: string
+    port: number
+    share: string
+    folder: string
+    username: string
+    password: string
+    domain?: string
+  }): Promise<{ ok: boolean; message: string }> {
     return api.post<{ ok: boolean; message: string }>('/action/test-smb', {
-      smb_host: host,
-      smb_port: port,
+      smb_host: params.host,
+      smb_port: params.port,
+      smb_share: params.share,
+      smb_folder: params.folder,
+      smb_username: params.username,
+      smb_password: params.password,
+      smb_domain: params.domain ?? '',
     })
   },
 }

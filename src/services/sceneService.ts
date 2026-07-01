@@ -36,6 +36,7 @@ async function fromApiResponse(json: any): Promise<Scene> {
           y2: (z.y + z.height) / imgH,
           classes: (z.forbidden_classes ?? []) as EntityClass[],
           prompt: z.vlm_prompt ?? undefined,
+          vlmDecidesTrigger: z.vlm_decides_trigger ?? undefined,
           depthEnabled: z.depth_enabled ?? undefined,
           depthMargin: z.depth_margin ?? undefined,
           actionIds: z.action_ids ?? undefined,
@@ -53,6 +54,10 @@ async function fromApiResponse(json: any): Promise<Scene> {
     scenePrompt: json['scene_prompt'] ?? undefined,
     scenePromptInterval: json['scene_prompt_interval'] ?? undefined,
     scenePromptActionIds: json['scene_prompt_action_ids'] ?? undefined,
+    globalDetectionEnabled: json['global_detection_enabled'] ?? undefined,
+    globalDetectionClasses: (json['global_detection_classes'] ?? []) as EntityClass[],
+    globalDetectionActionIds: json['global_detection_action_ids'] ?? undefined,
+    globalDetectionCooldownSeconds: json['global_detection_cooldown_seconds'] ?? undefined,
     imageBase64,
     imageWidth: imgW > 0 ? imgW : undefined,
     imageHeight: imgH > 0 ? imgH : undefined,
@@ -87,6 +92,7 @@ async function toApiRequest(scene: Scene): Promise<Record<string, unknown>> {
             height: Math.round((y2 - y1) * h),
             forbidden_classes: r.classes,
             vlm_prompt: r.prompt?.trim() || null,
+            vlm_decides_trigger: r.vlmDecidesTrigger ?? null,
             depth_enabled: r.depthEnabled ?? null,
             depth_margin: r.depthMargin ?? null,
             action_ids: r.actionIds?.length ? r.actionIds : null,
@@ -105,6 +111,10 @@ async function toApiRequest(scene: Scene): Promise<Record<string, unknown>> {
     scene_prompt: scene.scenePrompt?.trim() || null,
     scene_prompt_interval: scene.scenePromptInterval ?? null,
     scene_prompt_action_ids: scene.scenePromptActionIds?.length ? scene.scenePromptActionIds : null,
+    global_detection_enabled: scene.globalDetectionEnabled ?? false,
+    global_detection_classes: scene.globalDetectionClasses?.length ? scene.globalDetectionClasses : null,
+    global_detection_action_ids: scene.globalDetectionActionIds?.length ? scene.globalDetectionActionIds : null,
+    global_detection_cooldown_seconds: scene.globalDetectionCooldownSeconds ?? null,
   }
 }
 

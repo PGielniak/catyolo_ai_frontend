@@ -6,6 +6,7 @@ import SetupPage from './pages/SetupPage'
 import HomePage from './pages/HomePage'
 import SceneConfigPage from './pages/SceneConfigPage'
 import ActionsPage from './pages/ActionsPage'
+import DepthTuningPage from './pages/DepthTuningPage'
 import SettingsPage from './pages/SettingsPage'
 
 export default function App() {
@@ -20,6 +21,7 @@ export default function App() {
       const host = cfg.backendHost || storage.getHost()
       const port = cfg.backendPort || storage.getPort()
       storage.save(host, port, storage.getApiKey())
+      storage.saveWorker(cfg.workerHost || host, cfg.workerPort || '5001')
 
       setPage(storage.hasCredentials() ? { name: 'home' } : { name: 'setup' })
       setReady(true)
@@ -50,6 +52,9 @@ export default function App() {
 
     case 'actions':
       return <ActionsPage navigate={navigate} />
+
+    case 'depthTuning':
+      return <DepthTuningPage navigate={navigate} />
 
     case 'settings':
       return (

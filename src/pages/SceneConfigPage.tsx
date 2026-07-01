@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Scene, NormRect, CatyoloAction, Page } from '../types'
+import type { Scene, NormRect, CatyoloAction, Page, EntityClass } from '../types'
 import { api } from '../api'
 import { sceneService } from '../services/sceneService'
 import { actionService } from '../services/actionService'
@@ -26,6 +26,19 @@ export default function SceneConfigPage({ scene: initialScene, navigate }: Props
     initialScene?.scenePromptActionIds ?? []
   )
   const [showPromptActionPicker, setShowPromptActionPicker] = useState(false)
+  const [globalDetectionEnabled, setGlobalDetectionEnabled] = useState<boolean>(
+    initialScene?.globalDetectionEnabled ?? false
+  )
+  const [globalDetectionClasses, setGlobalDetectionClasses] = useState<Set<EntityClass>>(
+    new Set(initialScene?.globalDetectionClasses ?? [])
+  )
+  const [globalDetectionActionIds, setGlobalDetectionActionIds] = useState<string[]>(
+    initialScene?.globalDetectionActionIds ?? []
+  )
+  const [globalDetectionCooldownSeconds, setGlobalDetectionCooldownSeconds] = useState<string>(
+    initialScene?.globalDetectionCooldownSeconds?.toString() ?? '60'
+  )
+  const [showGlobalActionPicker, setShowGlobalActionPicker] = useState(false)
   const [imageBase64, setImageBase64] = useState<string | undefined>(initialScene?.imageBase64)
   const [imageWidth, setImageWidth] = useState<number>(initialScene?.imageWidth ?? 0)
   const [imageHeight, setImageHeight] = useState<number>(initialScene?.imageHeight ?? 0)
@@ -39,6 +52,7 @@ export default function SceneConfigPage({ scene: initialScene, navigate }: Props
     actionService.loadAll().then((actions) => {
       setAvailableActions(actions)
       setScenePromptActionIds((ids) => ids.filter((id) => actions.some((a) => a.id === id)))
+      setGlobalDetectionActionIds((ids) => ids.filter((id) => actions.some((a) => a.id === id)))
     })
   }, [])
 
@@ -49,6 +63,7 @@ export default function SceneConfigPage({ scene: initialScene, navigate }: Props
       const result = await api.get<{ image: string }>('/frame/', {
         camera_ip: cameraHost.trim(),
         camera_port: cameraPort.trim(),
+        ...(initialScene?.id ? { scene_id: initialScene.id } : {}),
         ...(cameraUsername.trim() && { camera_username: cameraUsername.trim() }),
         ...(cameraPassword.trim() && { camera_password: cameraPassword.trim() }),
       })
@@ -88,6 +103,12 @@ export default function SceneConfigPage({ scene: initialScene, navigate }: Props
         scenePrompt: 'Describe what you see in this image in one sentence.',
         scenePromptInterval: scenePromptInterval ? parseInt(scenePromptInterval, 10) * 60 : undefined,
         scenePromptActionIds,
+        globalDetectionEnabled,
+        globalDetectionClasses: Array.from(globalDetectionClasses),
+        globalDetectionActionIds,
+        globalDetectionCooldownSeconds: globalDetectionCooldownSeconds
+          ? parseInt(globalDetectionCooldownSeconds, 10)
+          : undefined,
         imageBase64,
         imageWidth: imageWidth || undefined,
         imageHeight: imageHeight || undefined,
@@ -257,6 +278,97 @@ export default function SceneConfigPage({ scene: initialScene, navigate }: Props
             </div>
           </div>
 
+          {/* Global Object Detection Trigger */}
+          <div className="border-t pt-3">
+            <span className="text-sm font-medium">Global Object Detection Trigger</span>
+            <p className="text-xs text-gray-400 mb-2">
+              Run actions when selected objects appear anywhere in the frame.
+            </p>
+            <label className="flex items-center gap-3 cursor-pointer mb-2">
+              <input
+                type="checkbox"
+                checked={globalDetectionEnabled}
+                onChange={(e) => setGlobalDetectionEnabled(e.target.checked)}
+                className="w-4 h-4 accent-blue-600"
+              />
+              <span className="text-sm">Enable global detection trigger</span>
+            </label>
+            {globalDetectionEnabled && (
+              <div className="space-y-3 pl-1">
+                <div>
+                  <span className="text-xs font-medium block mb-1">Trigger classes</span>
+                  <div className="flex gap-4">
+                    {(['person', 'cat'] as EntityClass[]).map((c) => (
+                      <label key={c} className="flex items-center gap-2 cursor-pointer text-sm">
+                        <input
+                          type="checkbox"
+                          checked={globalDetectionClasses.has(c)}
+                          onChange={() => {
+                            setGlobalDetectionClasses((prev) => {
+                              const next = new Set(prev)
+                              next.has(c) ? next.delete(c) : next.add(c)
+                              return next
+                            })
+                          }}
+                          className="w-4 h-4 accent-blue-600"
+                        />
+                        {c.charAt(0).toUpperCase() + c.slice(1)}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <label className="text-xs text-gray-500 whitespace-nowrap">Cooldown (seconds)</label>
+                  <input
+                    className="w-20 border rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    type="number"
+                    min={1}
+                    placeholder="60"
+                    value={globalDetectionCooldownSeconds}
+                    onChange={(e) => setGlobalDetectionCooldownSeconds(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-xs font-medium">Actions</span>
+                    <button
+                      type="button"
+                      onClick={() => setShowGlobalActionPicker(true)}
+                      className="text-xs text-blue-600 hover:underline"
+                    >
+                      + Attach
+                    </button>
+                  </div>
+                  {globalDetectionActionIds.length === 0 ? (
+                    <p className="text-xs text-gray-400">No actions attached.</p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1">
+                      {globalDetectionActionIds.map((id) => {
+                        const a = availableActions.find((x) => x.id === id)
+                        if (!a) return null
+                        return (
+                          <span
+                            key={id}
+                            className="inline-flex items-center gap-1 bg-blue-50 text-blue-800 text-xs px-2 py-0.5 rounded-full"
+                          >
+                            {a.name}
+                            <button
+                              type="button"
+                              onClick={() => setGlobalDetectionActionIds((ids) => ids.filter((x) => x !== id))}
+                              className="text-blue-400 hover:text-blue-700"
+                            >
+                              x
+                            </button>
+                          </span>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
           {saveError && <p className="text-red-600 text-xs">{saveError}</p>}
         </div>
 
@@ -289,6 +401,16 @@ export default function SceneConfigPage({ scene: initialScene, navigate }: Props
           selected={scenePromptActionIds}
           onConfirm={(ids) => { setScenePromptActionIds(ids); setShowPromptActionPicker(false) }}
           onCancel={() => setShowPromptActionPicker(false)}
+        />
+      )}
+
+      {/* Global detection action picker modal */}
+      {showGlobalActionPicker && (
+        <ActionPickerModal
+          available={availableActions}
+          selected={globalDetectionActionIds}
+          onConfirm={(ids) => { setGlobalDetectionActionIds(ids); setShowGlobalActionPicker(false) }}
+          onCancel={() => setShowGlobalActionPicker(false)}
         />
       )}
     </div>

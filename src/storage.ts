@@ -4,6 +4,8 @@ const KEYS = {
   apiKey: 'catyolo_api_key',
   backendHost: 'catyolo_backend_host',
   backendPort: 'catyolo_backend_port',
+  workerHost: 'catyolo_worker_host',
+  workerPort: 'catyolo_worker_port',
 } as const
 
 export const storage = {
@@ -12,10 +14,18 @@ export const storage = {
   getPort: () => localStorage.getItem(KEYS.backendPort) ?? '8000',
   getRawPort: () => localStorage.getItem(KEYS.backendPort),
 
+  getWorkerHost: () => localStorage.getItem(KEYS.workerHost) ?? getConfig().workerHost ?? '',
+  getWorkerPort: () => localStorage.getItem(KEYS.workerPort) ?? getConfig().workerPort ?? '5001',
+
   save(host: string, port: string, apiKey: string) {
     localStorage.setItem(KEYS.backendHost, host)
     localStorage.setItem(KEYS.backendPort, port)
     localStorage.setItem(KEYS.apiKey, apiKey)
+  },
+
+  saveWorker(host: string, port: string) {
+    localStorage.setItem(KEYS.workerHost, host)
+    localStorage.setItem(KEYS.workerPort, port)
   },
 
   clearApiKey() {

@@ -56,6 +56,13 @@ export default function HomePage({ navigate }: Props) {
         <h1 className="text-lg font-bold">Catyolo AI</h1>
         <div className="flex gap-2">
           <button
+            onClick={() => navigate({ name: 'depthTuning' })}
+            className="p-2 rounded-lg hover:bg-gray-100 text-gray-600"
+            title="Depth tuning"
+          >
+            🎛️
+          </button>
+          <button
             onClick={() => navigate({ name: 'settings' })}
             className="p-2 rounded-lg hover:bg-gray-100 text-gray-600"
             title="Settings"

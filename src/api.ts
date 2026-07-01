@@ -68,10 +68,11 @@ export const api = {
   },
 
   async validateApiKey(host: string, port: string, apiKey: string): Promise<void> {
-    const url = `http://${host}:${port}/api_key/validate?raw_key=${encodeURIComponent(apiKey)}`
+    const url = `http://${host}:${port}/api_key/validate`
     const res = await fetch(url, {
       method: 'POST',
-      headers: { accept: 'application/json' },
+      headers: { accept: 'application/json', 'content-type': 'application/json' },
+      body: JSON.stringify({ raw_key: apiKey }),
       signal: AbortSignal.timeout(10000),
     })
     if (res.status === 401 || res.status === 403) throw new ApiKeyAuthError()
